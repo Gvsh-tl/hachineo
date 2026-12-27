@@ -1,7 +1,6 @@
 package ha.chi.neo.ui.shell;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -9,12 +8,15 @@ import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.ThemeCompactDialog;
+import ha.chi.neo.ui.theme.ThemeDialogControls;
 
 /**
  * 聊天顶栏的双引擎快速切换胶囊（仅双引擎构建显示）：
@@ -84,35 +86,70 @@ final class EngineSwitchPill {
     }
 
     private void showChooserDialog(boolean agyUp, boolean codexUp, boolean agyCli, boolean codexCli) {
-        if (act.isFinishing() || act.isDestroyed()) return;
+        if (!ThemeDialogControls.isContextUsable(act)) return;
         boolean curCodex = NativeHostBridge.isCodex();
-        String agyLabel = (curCodex ? "" : "● ") + "Antigravity (AGY) · :9893"
-            + "\n   " + (agyUp ? "网关在线" : "网关启动中") + " · " + (agyCli ? "CLI 已就绪" : "CLI 未安装");
-        String codexLabel = (curCodex ? "● " : "") + "Codex (DeepSeek 兼容) · :9894"
-            + "\n   " + (codexUp ? "网关在线" : "网关启动中") + " · " + (codexCli ? "CLI 已就绪" : "CLI 未安装");
-
-        AlertDialog.Builder b = new AlertDialog.Builder(act)
-            .setTitle(NativeTheme.t("切换 AI 引擎（双引擎并发运行）"))
-            .setItems(new CharSequence[]{ agyLabel, codexLabel }, (dlg, which) -> {
-                String target = which == 1 ? "codex" : "agy";
-                if (target.equals(NativeHostBridge.appEngine())) return;
-                if ("codex".equals(target) && !codexCli) {
-                    Toast.makeText(act, NativeTheme.t("已切换到 Codex 引擎；请在设置 → 更新安装 Codex CLI"), Toast.LENGTH_LONG).show();
-                } else {
-                    Toast.makeText(act, "codex".equals(target)
-                        ? NativeTheme.t("已切换到 Codex (DeepSeek 兼容) · 9894")
-                        : NativeTheme.t("已切换到 Antigravity (AGY) · 9893"), Toast.LENGTH_SHORT).show();
-                }
-                NativeHostBridge.switchEngine(act, target);
-            })
-            .setNegativeButton(NativeTheme.t("取消"), null);
+        ThemeCompactDialog dlg = ThemeCompactDialog.create(act, theme, NativeTheme.t("切换 AI 引擎（双引擎并发运行）"));
+        NativeTheme t = dlg.theme();
+        dlg.body().addView(makeOptionRow(dlg, t,
+            (curCodex ? "" : "● ") + "Antigravity (AGY) · :9893",
+            (agyUp ? "网关在线" : "网关启动中") + " · " + (agyCli ? "CLI 已就绪" : "CLI 未安装"),
+            !curCodex, () -> selectEngine("agy", codexCli)));
+        View optionGap = new View(act);
+        dlg.body().addView(optionGap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, t.dp(8)));
+        dlg.body().addView(makeOptionRow(dlg, t,
+            (curCodex ? "● " : "") + "Codex (DeepSeek 兼容) · :9894",
+            (codexUp ? "网关在线" : "网关启动中") + " · " + (codexCli ? "CLI 已就绪" : "CLI 未安装"),
+            curCodex, () -> selectEngine("codex", codexCli)));
         if (!codexCli) {
-            b.setNeutralButton(NativeTheme.t("安装 Codex CLI"), (dlg, w) -> {
+            dlg.addFooterButton(NativeTheme.t("安装 Codex CLI"), "primary", () -> {
+                ThemeDialogControls.safeDismiss(dlg.dialog());
                 NativeHostBridge.installCodexCliAsync(act);
                 Toast.makeText(act, NativeTheme.t("已开始后台安装 Codex CLI，可在设置 → 更新查看进度"), Toast.LENGTH_LONG).show();
             });
         }
-        b.show();
+        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", () -> ThemeDialogControls.safeDismiss(dlg.dialog()));
+        dlg.show();
+    }
+
+    private View makeOptionRow(ThemeCompactDialog dlg, NativeTheme t, String title, String sub, boolean selected, Runnable onClick) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setClickable(true);
+        row.setFocusable(true);
+        int padH = t.dp(14), padV = t.dp(11);
+        row.setPadding(padH, padV, padH, padV);
+        int idleBg = selected
+            ? Color.argb(t.dark ? 42 : 24, Color.red(t.accent), Color.green(t.accent), Color.blue(t.accent))
+            : t.surface;
+        int pressBg = Color.argb(t.dark ? 64 : 38, Color.red(t.accent), Color.green(t.accent), Color.blue(t.accent));
+        int strokeCol = selected ? t.accent : t.border;
+        row.setBackground(ThemeDialogControls.makePressableBg(idleBg, pressBg, Math.max(1, t.borderPx(1f)), strokeCol, t.dpF(10f)));
+        TextView tvTitle = ThemeDialogControls.makeText(act, t, 14f, true, selected ? t.accent : t.fg);
+        tvTitle.setText(title);
+        row.addView(tvTitle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView tvSub = ThemeDialogControls.makeText(act, t, 12f, false, t.fgSub);
+        tvSub.setText(sub);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = t.dp(3);
+        row.addView(tvSub, slp);
+        row.setOnClickListener(v -> {
+            ThemeDialogControls.safeDismiss(dlg.dialog());
+            onClick.run();
+        });
+        row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    private void selectEngine(String target, boolean codexCli) {
+        if (target.equals(NativeHostBridge.appEngine())) return;
+        if ("codex".equals(target) && !codexCli) {
+            Toast.makeText(act, NativeTheme.t("已切换到 Codex 引擎；请在设置 → 更新安装 Codex CLI"), Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(act, "codex".equals(target)
+                ? NativeTheme.t("已切换到 Codex (DeepSeek 兼容) · 9894")
+                : NativeTheme.t("已切换到 Antigravity (AGY) · 9893"), Toast.LENGTH_SHORT).show();
+        }
+        NativeHostBridge.switchEngine(act, target);
     }
 
     LinearLayout.LayoutParams layoutParams() {
