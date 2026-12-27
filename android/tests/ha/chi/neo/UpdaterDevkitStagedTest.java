@@ -1160,21 +1160,21 @@ public class UpdaterDevkitStagedTest {
             }
 
             // 12. beta05 审计收口 [P0-2]：NativeHostBridge.markGatewayRestarting 拦截重启前垂死旧网关，新凭据就绪后放行
-            Field tfField = Env.class.getDeclaredField("tokenFile");
-            tfField.setAccessible(true);
-            File origTokenFile = (File) tfField.get(null);
-            Field bcField = Env.class.getDeclaredField("bootCookie");
+            GatewayChannel ch = Env.activeChannel();
+            File origTokenFile = ch.tokenFile();
+            Field bcField = GatewayChannel.class.getDeclaredField("bootCookie");
             bcField.setAccessible(true);
-            String origBootCookie = (String) bcField.get(null);
+            String origBootCookie = (String) bcField.get(ch);
+            String origChSpawnKey = ch.spawnKey();
             String origSpawnKey = Env.spawnKey;
             File tmpTok = Files.createTempFile("upd-p02-tok-", ".tmp").toFile();
             int[] readyHits = new int[1];
             Runnable readyListener = () -> readyHits[0]++;
             try {
                 Files.writeString(tmpTok.toPath(), "p02-gw-token", StandardCharsets.UTF_8);
-                tfField.set(null, tmpTok);
-                Env.spawnKey = "p02-spawn-old";
-                bcField.set(null, "p02-cookie-old");
+                ch.setTokenFile(tmpTok);
+                Env.setSpawnKey(ch.engine, "p02-spawn-old");
+                bcField.set(ch, "p02-cookie-old");
                 NativeHostBridge.addBridgeReadyListener(readyListener);
                 NativeHostBridge.notifyGatewayReady();
                 eq("P0-2 初始旧网关就绪触发监听", readyHits[0], 1);
@@ -1186,16 +1186,17 @@ public class UpdaterDevkitStagedTest {
                 eq("P0-2 垂死旧网关同 cookie/spawnKey 不触发 bridgeReady", readyHits[0], 1);
                 eq("P0-2 垂死旧网关不置已核验", NativeHostBridge.hasProvedGatewayCredentials(), false);
 
-                Env.spawnKey = "p02-spawn-new";
-                bcField.set(null, "p02-cookie-new");
+                Env.setSpawnKey(ch.engine, "p02-spawn-new");
+                bcField.set(ch, "p02-cookie-new");
                 NativeHostBridge.notifyGatewayReady();
                 eq("P0-2 新网关新 cookie/spawnKey 正常触发 bridgeReady", readyHits[0], 2);
                 eq("P0-2 新网关恢复已核验状态", NativeHostBridge.hasProvedGatewayCredentials(), true);
             } finally {
                 NativeHostBridge.removeBridgeReadyListener(readyListener);
-                bcField.set(null, origBootCookie);
+                bcField.set(ch, origBootCookie);
+                ch.setSpawnKey(origChSpawnKey);
                 Env.spawnKey = origSpawnKey;
-                tfField.set(null, origTokenFile);
+                ch.setTokenFile(origTokenFile);
                 Env.resetBoot();
                 tmpTok.delete();
             }

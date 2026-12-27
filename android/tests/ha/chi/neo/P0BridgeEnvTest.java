@@ -76,32 +76,33 @@ public final class P0BridgeEnvTest {
 
         // 5. Env.resetBoot() 必须立即失效 NativeHostBridge.hasProvedGatewayCredentials()
         try {
-            Field tfField = Env.class.getDeclaredField("tokenFile");
-            tfField.setAccessible(true);
-            File origTokenFile = (File) tfField.get(null);
-            Field bcField = Env.class.getDeclaredField("bootCookie");
+            GatewayChannel ch = Env.activeChannel();
+            File origTokenFile = ch.tokenFile();
+            Field bcField = GatewayChannel.class.getDeclaredField("bootCookie");
             bcField.setAccessible(true);
-            String origBootCookie = (String) bcField.get(null);
+            String origBootCookie = (String) bcField.get(ch);
+            String origChSpawnKey = ch.spawnKey();
             String origSpawnKey = Env.spawnKey;
             File tmpTok = Files.createTempFile("p0-env-tok-", ".tmp").toFile();
             try {
                 Files.writeString(tmpTok.toPath(), "test-gw-token", StandardCharsets.UTF_8);
-                tfField.set(null, tmpTok);
-                Env.spawnKey = "test-spawn-key";
-                bcField.set(null, "test-boot-cookie");
+                ch.setTokenFile(tmpTok);
+                Env.setSpawnKey(ch.engine, "test-spawn-key");
+                bcField.set(ch, "test-boot-cookie");
                 NativeHostBridge.notifyGatewayReady();
                 check("NativeHostBridge.hasProvedGatewayCredentials true after notifyGatewayReady",
                     NativeHostBridge.hasProvedGatewayCredentials());
                 Env.resetBoot();
                 check("Env.resetBoot clears currentCookie and invalidates hasProvedGatewayCredentials",
                     Env.currentCookie().isEmpty() && !NativeHostBridge.hasProvedGatewayCredentials());
-                bcField.set(null, "stale-cookie");
+                bcField.set(ch, "stale-cookie");
                 check("Env.resetBoot invalidated gateway proof generation",
                     !NativeHostBridge.hasProvedGatewayCredentials());
             } finally {
-                bcField.set(null, origBootCookie);
+                bcField.set(ch, origBootCookie);
+                ch.setSpawnKey(origChSpawnKey);
                 Env.spawnKey = origSpawnKey;
-                tfField.set(null, origTokenFile);
+                ch.setTokenFile(origTokenFile);
                 Env.resetBoot();
                 tmpTok.delete();
             }

@@ -120,6 +120,8 @@ public final class AppConfig {
     public static final String APP_PKG = "ha.chi.neo";
     public static final String MAIN_PKG = "ha.chi.neo";
     public static final int PORT = 9893;
+    public static final int CODEX_PORT = 9894;
+    public static final boolean DUAL_ENGINE = true;
     public static final boolean BRIDGE_ONLY = false;
     public static final boolean WITH_DEV_BRIDGE = false;
     public static final String APP_LABEL = "HachiNeo";
