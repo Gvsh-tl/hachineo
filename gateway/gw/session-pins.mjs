@@ -18,7 +18,7 @@ import {
   providerById,
 } from "./providers.mjs";
 
-const FILE = path.join(CFG.home, "ccapp-session-models.json");
+const FILE = path.join(CFG.stateDir, "ccapp-session-models.json");
 
 // 文件是 [] 或原语时：数组写进去的键会被 JSON.stringify 丢掉（钉选全没）、原语上写属性直接抛 TypeError（195-Z.6 / 197-9.4）
 const sessShape = (j) => {

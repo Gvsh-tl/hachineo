@@ -48,7 +48,7 @@ final class UpdateSettingsPrefsHelper {
     private final FormControlsKit.ToggleSwitch autoSwitch, noticesSwitch, ghProxySwitch;
     private final AtomicInteger prefGen = new AtomicInteger(0);
     private final AtomicInteger pendingPrefs = new AtomicInteger(0);
-    private boolean noticesVal = true;
+    private boolean noticesVal = false;
 
     UpdateSettingsPrefsHelper(Context ctx, NativeTheme theme, Host host) {
         this.host = host;
@@ -66,8 +66,10 @@ final class UpdateSettingsPrefsHelper {
         autoRow = UpdateSettingsHelper.makePrefRow(ctx, theme, autoSwitch, true);
         noticesSwitch = UpdateSettingsHelper.makeToggle(ctx, theme, this::onNoticesToggle);
         noticesRow = UpdateSettingsHelper.makePrefRow(ctx, theme, noticesSwitch, true);
+        noticesRow.setVisibility(View.GONE);
         ghProxySwitch = UpdateSettingsHelper.makeToggle(ctx, theme, this::onGhProxyToggle);
         ghProxyRow = UpdateSettingsHelper.makePrefRow(ctx, theme, ghProxySwitch, true);
+        ghProxyRow.setVisibility(View.GONE);
 
         prefRows = new FormControlsKit.SettingRow[] { channelRow, flavorRow, autoRow, noticesRow, ghProxyRow };
         prefDividers = new View[prefRows.length - 1];

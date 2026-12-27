@@ -13,7 +13,7 @@ import { CFG, log } from "./config.mjs";
 import { isObj, loadState, saveState } from "./statefile.mjs";
 import { onShutdown } from "./crashguard.mjs";
 
-const FILE = path.join(CFG.home, "ccapp-managed-sessions.json");
+const FILE = path.join(CFG.stateDir, "ccapp-managed-sessions.json");
 const MAX_IDS = 5000;
 const SID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 

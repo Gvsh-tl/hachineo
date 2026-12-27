@@ -38,7 +38,7 @@ export const SPOOF_NOTE = spoofNote();
 
 // ── 2. 会话封签 ────────────────────────────────────────────
 // 同步读：会话文件一般几 MB，起一轮前、收尾时各读一遍；sessionops 删消息本来就整份读进内存
-const SEAL_FILE = () => path.join(CFG.home, "ccapp-session-seals.json");
+const SEAL_FILE = () => path.join(CFG.stateDir, "ccapp-session-seals.json");
 // 封签表：坏文件留底成 .bad-* 再从空的起；以前语法坏就静默清空，旧会话的封签全丢（195-Z.3）
 const sealsShape = (j) => {
   if (!isObj(j)) return undefined;

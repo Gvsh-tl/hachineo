@@ -10,7 +10,7 @@ import path from "node:path";
 import { CFG, LAST_LANG, log, tr, tz } from "./config.mjs";
 import { isObj, loadState, saveState } from "./statefile.mjs";
 
-const FILE = path.join(CFG.home, "ccapp-incomplete.json");
+const FILE = path.join(CFG.stateDir, "ccapp-incomplete.json");
 const MAX = 1000;
 const shape = (j) => {
   if (!isObj(j)) return undefined;

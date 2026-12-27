@@ -64,9 +64,9 @@ final class GeneralSettingsCards {
     final List<GeneralSettingsHelper.AccentSwatch> accentSwatches = new ArrayList<>(10);
     final GradientDrawable avatarBg = new GradientDrawable(), profileNameBg = new GradientDrawable();
 
-    FormControlsKit.SettingRow langRow, skinRow, modeRow, accentRow, uiFontRow, readFontRow, fsRow, navPinsRow, motionRow, foldRow, enterRow, anonStatsRow;
+    FormControlsKit.SettingRow langRow, skinRow, modeRow, accentRow, uiFontRow, readFontRow, fsRow, navPinsRow, motionRow, foldRow, enterRow;
     FormControlsKit.SettingBlock profileBlock, fontsBlock, msgActsBlock, topbarBlock;
-    FormControlsKit.SegmentedBar skinSeg, modeSeg, uiFontSeg, readFontSeg, fsSeg, motionSeg, foldSeg, anonStatsSeg;
+    FormControlsKit.SegmentedBar skinSeg, modeSeg, uiFontSeg, readFontSeg, fsSeg, motionSeg, foldSeg;
     TextView langBtn, avatarInitialTv, pickAvatarBtn, resetProfileBtn, importFontBtn, msgActsResetBtn, topbarResetBtn, navPinsBtn, enterBtn;
     FrameLayout avatarBox;
     ImageView avatarIv;
@@ -90,7 +90,6 @@ final class GeneralSettingsCards {
         buildTypographyCard(root);
         buildChromeCard(root);
         buildInteractionCard(root);
-        if (NativeHostBridge.isCodex()) buildPrivacyCard(root);
     }
 
     void applyTheme(NativeTheme nextTheme) {
@@ -141,18 +140,6 @@ final class GeneralSettingsCards {
             new FormControlsKit.SegmentedBar.Option("0", NativeTheme.t("关"))
         ));
         GeneralSettingsHelper.setRowCopy(enterRow, "回车键", "手机键盘没有 Shift，想多行输入就选换行");
-        if (anonStatsRow != null && anonStatsSeg != null) {
-            anonStatsRow.setTitle(NativeTheme.t("允许发送匿名日活统计"));
-            anonStatsRow.setDescription(NativeTheme.t("每天首次启动最多发 1 次随机 UUID、版本号与 Android API 等级，仅用于统计日活与版本占比，不采集任何个人隐私或设备信息，可随时关闭。"));
-            anonStatsSeg.setOptions(List.of(
-                new FormControlsKit.SegmentedBar.Option("1", NativeTheme.t("开")),
-                new FormControlsKit.SegmentedBar.Option("0", NativeTheme.t("关"))
-            ));
-        }
-    }
-
-    void syncCodexPrefs() {
-        if (anonStatsSeg != null) anonStatsSeg.setSelected(NativeHostBridge.anonStatsEnabled(appCtx) ? "1" : "0");
     }
 
     private PageShellKit.CardList newCard(LinearLayout root) {
@@ -273,12 +260,6 @@ final class GeneralSettingsCards {
         foldRow = addRow(card, foldSeg, false);
         enterBtn = ghostBtn(act::openEnterKeyPicker);
         enterRow = addRow(card, enterBtn, false);
-    }
-
-    private void buildPrivacyCard(LinearLayout root) {
-        PageShellKit.CardList card = newCard(root);
-        anonStatsSeg = segBar(v -> NativeHostBridge.setAnonStatsEnabled(appCtx, "1".equals(v)));
-        anonStatsRow = addRow(card, anonStatsSeg, false);
     }
 
     private void addAccentSwatch(String key, String label) {

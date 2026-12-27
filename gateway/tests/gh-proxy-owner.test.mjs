@@ -50,85 +50,37 @@ async function serveRoute(route) {
   };
 }
 
-test("settings-store.mjs 完整拥有 .gh-proxy 读写、回滚与 syncMarker 契约", (t) => {
-  fs.rmSync(MARKER, { force: true });
-  SETTINGS.ghProxy = false;
+test("settings-store.mjs 永久禁用 .gh-proxy，并自动清理残留标记文件", () => {
+  fs.mkdirSync(path.dirname(MARKER), { recursive: true });
+  fs.writeFileSync(MARKER, "1\n");
+  SETTINGS.ghProxy = true;
 
   assert.equal(ghProxyEnabled(), false);
 
-  // 1. writeGhProxyMarker(true) 写 "1\n"（与 Android Updater.java / InstallDownload.java 契约一致）
   const w1 = writeGhProxyMarker(true);
-  assert.deepEqual(w1, { ok: true, touched: true, prev: false });
-  assert.equal(fs.readFileSync(MARKER, "utf8"), "1\n");
-  assert.equal(ghProxyEnabled(), true);
-
-  // 2. rollbackGhProxyMarker(false) 恢复关闭态
-  rollbackGhProxyMarker(false);
-  assert.equal(fs.existsSync(MARKER), false);
+  assert.deepEqual(w1, { ok: true, touched: false, prev: false });
+  assert.equal(fs.existsSync(MARKER), false, "应清理残留 .gh-proxy 文件");
   assert.equal(ghProxyEnabled(), false);
 
-  // 3. writeGhProxyMarker(false) 幂等关闭，rollbackGhProxyMarker(true) 恢复开启态
-  const w2 = writeGhProxyMarker(false);
-  assert.deepEqual(w2, { ok: true, touched: true, prev: false });
-  rollbackGhProxyMarker(true);
-  assert.equal(fs.readFileSync(MARKER, "utf8"), "1\n");
-  assert.equal(ghProxyEnabled(), true);
-
-  // 4. setGhProxyPreference(false, { syncMarker: true }) 同步落盘设置与删除标记
-  const rOff = setGhProxyPreference(false, { syncMarker: true });
-  assert.deepEqual(rOff, { ok: true, ghProxy: false });
+  const rOn = setGhProxyPreference(true, { syncMarker: true });
+  assert.deepEqual(rOn, { ok: true, ghProxy: false });
   assert.equal(SETTINGS.ghProxy, false);
   assert.equal(fs.existsSync(MARKER), false);
   assert.equal(JSON.parse(fs.readFileSync(PATHS.settings, "utf8")).ghProxy, false);
-
-  // 5. setGhProxyPreference(true, { syncMarker: false }) 仅改设置文件不动 .gh-proxy（Android PREFIX 路径）
-  const rNoMarker = setGhProxyPreference(true, { syncMarker: false });
-  assert.deepEqual(rNoMarker, { ok: true, ghProxy: true });
-  assert.equal(SETTINGS.ghProxy, true);
-  assert.equal(fs.existsSync(MARKER), false, "syncMarker=false 不得写入 .gh-proxy");
-  assert.equal(JSON.parse(fs.readFileSync(PATHS.settings, "utf8")).ghProxy, true);
-
-  // 6. saveSettings() 失败时 setGhProxyPreference 同时回滚 SETTINGS.ghProxy 与 .gh-proxy
-  setGhProxyPreference(false, { syncMarker: true });
-  assert.equal(SETTINGS.ghProxy, false);
-  assert.equal(fs.existsSync(MARKER), false);
-
-  const origRename = fs.renameSync;
-  const mock = t.mock.method(fs, "renameSync", (src, dst) => {
-    if (String(dst) === PATHS.settings) throw Object.assign(new Error("EIO settings"), { code: "EIO" });
-    return origRename.call(fs, src, dst);
-  });
-  try {
-    const rFail = setGhProxyPreference(true, { syncMarker: true });
-    assert.equal(rFail.ok, false);
-    assert.equal(SETTINGS.ghProxy, false, "saveSettings 失败后内存 SETTINGS.ghProxy 必须回滚");
-    assert.equal(fs.existsSync(MARKER), false, "saveSettings 失败后 .gh-proxy 标记必须回滚");
-  } finally {
-    mock.mock.restore();
-  }
 });
 
 test("pget.mjs 继续重导出与 settings-store.mjs 同一引用的 ghProxyEnabled", () => {
   assert.strictEqual(pgetMod.ghProxyEnabled, storeMod.ghProxyEnabled);
 });
 
-test("POST /api/settings：不含 ghProxy 不得误删现有 .gh-proxy；落盘失败同时回滚 SETTINGS 与 .gh-proxy", async (t) => {
+test("POST /api/settings：ghProxy 永久禁用，落盘失败回滚 SETTINGS.effort", async (t) => {
   const { srv, call } = await serveRoute(routeSettings);
   t.after(() => srv.close());
 
-  // 预先开启 .gh-proxy
-  const w = writeGhProxyMarker(true);
-  assert.equal(w.ok, true);
-  assert.equal(fs.existsSync(MARKER), true);
+  const rEffort = await call("/api/settings", { effort: "high" });
+  assert.equal(rEffort.status, 200, JSON.stringify(rEffort.body));
+  assert.equal(ghProxyEnabled(), false);
 
-  // 1. 不含 "ghProxy" 的无关设置更新绝不能误删已有 .gh-proxy
-  const rUnrelated = await call("/api/settings", { effort: "high" });
-  assert.equal(rUnrelated.status, 200, JSON.stringify(rUnrelated.body));
-  assert.equal(fs.existsSync(MARKER), true, "无关设置请求不得删除已存在的 .gh-proxy");
-  assert.equal(ghProxyEnabled(), true);
-
-  // 2. 携带 ghProxy=false 且 saveSettings() 失败时，必须返回 500 并同时回滚内存 SETTINGS 与 .gh-proxy
-  const prevSettingsGhProxy = SETTINGS.ghProxy;
   const prevEffort = SETTINGS.effort;
   const origRename = fs.renameSync;
   const mock = t.mock.method(fs, "renameSync", (src, dst) => {
@@ -138,11 +90,8 @@ test("POST /api/settings：不含 ghProxy 不得误删现有 .gh-proxy；落盘�
   try {
     const rFail = await call("/api/settings", { ghProxy: false, effort: "low" });
     assert.equal(rFail.status, 500, JSON.stringify(rFail.body));
-    assert.ok(typeof rFail.body.error === "string" && rFail.body.error.length > 0, JSON.stringify(rFail.body));
-    assert.equal(SETTINGS.ghProxy, prevSettingsGhProxy, "500 后内存 SETTINGS.ghProxy 必须回滚");
     assert.equal(SETTINGS.effort, prevEffort, "500 后内存 SETTINGS.effort 必须回滚");
-    assert.equal(fs.existsSync(MARKER), true, "500 后 .gh-proxy 标记必须回滚恢复为存在");
-    assert.equal(fs.readFileSync(MARKER, "utf8"), "1\n");
+    assert.equal(ghProxyEnabled(), false);
   } finally {
     mock.mock.restore();
   }

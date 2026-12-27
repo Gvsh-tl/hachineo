@@ -120,8 +120,8 @@ export const MAX_PARALLEL_CAP = 16;
 export const maxParallel = () => Math.max(1, Math.min(MAX_PARALLEL_CAP, Math.round(Number(SETTINGS.maxParallel)) || 3));
 // 有任务在跑时落一个标记文件：HachiNeo 的冻结检测只把「跑任务时被冻」算数 ——
 // 空闲时被厂商冻结器冻住无害，以前每次都记，设置页的提醒就老是弹
-const RUN_FLAG = path.join(CFG.home, ".run-active");
-const RUN_FLAG_LOCK = path.join(CFG.home, ".run-active.lock");
+const RUN_FLAG = path.join(CFG.stateDir, ".run-active");
+const RUN_FLAG_LOCK = path.join(CFG.stateDir, ".run-active.lock");
 const RUN_PID = String(process.pid);
 let wantOn = false;    // 想要的状态
 let flagOn = null;     // 上一次确认生效的状态：写失败时与 wantOn 不同，靠定时器重试
@@ -218,7 +218,7 @@ export const runFlag = (on) => {
 if (!LIVE) runFlag(false);
 
 // 最近真正跑过的会话。落盘保存 —— 网关重启（热替换/重开 App）后前端还能接回原来的对话。
-const LAST_SESSION_FILE = path.join(CFG.home, "ccapp-last-session.json");
+const LAST_SESSION_FILE = path.join(CFG.stateDir, "ccapp-last-session.json");
 export let LAST_SESSION = (() => {
   try {
     const j = JSON.parse(fs.readFileSync(LAST_SESSION_FILE, "utf8"));

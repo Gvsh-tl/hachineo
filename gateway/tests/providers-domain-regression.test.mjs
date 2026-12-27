@@ -80,19 +80,17 @@ test("内置条目：型号不是字符串 → 用目录里的；自定义条目
   });
 });
 
-test("195-E.11：汇率取不到 → 一分钟内不再去等；同时几个请求只发一次", async () => {
+test("195-E.11：去云化策略下 usdCny 不向外网发起汇率请求，直接返回 null", async () => {
   let n = 0;
   const prev = globalThis.fetch;
   globalThis.fetch = async () => {
     n++;
-    await new Promise((r) => setTimeout(r, 50));
-    throw new Error("offline");
+    throw new Error("should not fetch");
   };
   try {
-    await Promise.all([usdCny(), usdCny(), usdCny()]);
-    assert.equal(n, 1, "并发合并成一次");
-    await usdCny();
-    assert.equal(n, 1, "退避期内不再试");
+    const res = await Promise.all([usdCny(), usdCny(), usdCny()]);
+    assert.deepEqual(res, [null, null, null]);
+    assert.equal(n, 0, "去云化后不得发起外部汇率请求");
   } finally {
     globalThis.fetch = prev;
   }

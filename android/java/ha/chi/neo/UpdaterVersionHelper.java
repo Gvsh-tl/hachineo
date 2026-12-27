@@ -117,10 +117,10 @@ final class UpdaterVersionHelper {
         return "latest".equals(channel) ? "latest" : "stable";
     }
 
-    static boolean pingGateway() {
+    private static boolean pingEngine(String engine) {
         HttpURLConnection c = null;
         try {
-            c = Env.gateway("/api/status");
+            c = Env.gateway("GET", "/api/status", null, engine);
             c.setConnectTimeout(800);
             c.setReadTimeout(1500);
             return c.getResponseCode() == 200;
@@ -131,21 +131,33 @@ final class UpdaterVersionHelper {
         }
     }
 
-    /** 网关在跑任务（或排着队）吗。问不到就当忙，宁可不打断 */
-    static boolean gatewayBusy() {
+    private static boolean engineBusy(String engine) {
         HttpURLConnection c = null;
         try {
-            c = Env.gateway("/api/status");
+            c = Env.gateway("GET", "/api/status", null, engine);
             c.setConnectTimeout(800);
             c.setReadTimeout(3000);
             if (c.getResponseCode() != 200) return true;
             JSONObject o = new JSONObject(new String(readAll(c.getInputStream()), StandardCharsets.UTF_8));
             return o.optBoolean("busy") || o.optInt("queued") > 0;
         } catch (Exception e) {
-            return pingGateway(); // 网关没起来 = 不忙；起着却问不清 = 当忙
+            return pingEngine(engine);
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    static boolean pingGateway() {
+        return pingEngine(DualEngineState.activeEngine());
+    }
+
+    /** 网关在跑任务（或排着队）吗。双引擎模式下任一网关在跑任务都返回忙，宁可不打断 */
+    static boolean gatewayBusy() {
+        if (DualEngineState.isDualEnabled()) {
+            return engineBusy(DualEngineState.ENGINE_AGY)
+                || engineBusy(DualEngineState.ENGINE_CODEX);
+        }
+        return engineBusy(DualEngineState.activeEngine());
     }
 
     /** 比版本号。带后缀的预发布版（0.2.0-rc1）排在同号正式版（0.2.0）前面。

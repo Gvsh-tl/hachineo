@@ -157,30 +157,15 @@ public final class FirstRunInstallPlanTest {
             check(!FirstRunInstallPlan.isGhProxyEnabled(filesDir),
                 "missing filesDir defaults to disabled");
 
-            boolean enabled = FirstRunInstallPlan.setGhProxyEnabled(filesDir, true);
+            // 第三方代理 gh-proxy.com 已永久移除：即使传入 want=true 仍恒为 false，并清理残留标记文件
             File flag = new File(filesDir, FirstRunInstallPlan.GH_PROXY_FLAG_FILE);
-            check(enabled && flag.isFile(), "enabling creates files/.gh-proxy and returns true");
-            check(FirstRunInstallPlan.isGhProxyEnabled(filesDir), "isGhProxyEnabled reads true after enable");
-            check("1\n".equals(Files.readString(flag.toPath(), StandardCharsets.UTF_8)),
-                ".gh-proxy content matches legacy '1\\n' format");
-
-            // Idempotent re-enable
-            check(FirstRunInstallPlan.setGhProxyEnabled(filesDir, true), "re-enabling remains true");
-
-            // Disable deletes file
-            boolean afterOff = FirstRunInstallPlan.setGhProxyEnabled(filesDir, false);
-            check(!afterOff && !flag.exists(), "disabling deletes .gh-proxy and returns false");
-            check(!FirstRunInstallPlan.isGhProxyEnabled(filesDir), "isGhProxyEnabled reads false after disable");
-
-            // Idempotent re-disable
-            check(!FirstRunInstallPlan.setGhProxyEnabled(filesDir, false), "re-disabling remains false");
-
-            // Directory named .gh-proxy must not be treated as enabled
-            check(flag.mkdirs(), "test setup created .gh-proxy directory");
-            check(!FirstRunInstallPlan.isGhProxyEnabled(filesDir), "directory .gh-proxy treated as disabled");
-            check(!FirstRunInstallPlan.setGhProxyEnabled(filesDir, true),
-                "cannot enable when .gh-proxy is a directory");
-            flag.delete();
+            filesDir.mkdirs();
+            Files.writeString(flag.toPath(), "1\n", StandardCharsets.UTF_8);
+            check(!FirstRunInstallPlan.isGhProxyEnabled(filesDir), "isGhProxyEnabled always returns false even if legacy file exists");
+            check(!FirstRunInstallPlan.setGhProxyEnabled(filesDir, true) && !flag.exists(),
+                "setGhProxyEnabled(true) cleans legacy .gh-proxy and returns false");
+            check(!FirstRunInstallPlan.setGhProxyEnabled(filesDir, false) && !flag.exists(),
+                "setGhProxyEnabled(false) returns false");
         } finally {
             deleteRecursively(tmp.toFile());
         }

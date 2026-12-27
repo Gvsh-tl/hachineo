@@ -178,8 +178,7 @@ function single({ curl, url, file, total, curlArgs, onProgress, cancelled }) {
   });
 }
 
-/** GitHub 地址的备用加速线（gh-proxy.com，第三方）：默认关闭；仅用户在设置里开启后才作为最后一条备用；内容照样按 sha256 把关 */
-export function ghProxy(url, enabled = ghProxyEnabled()) {
-  if (!enabled) return "";
-  return /^https:\/\/github\.com\//.test(url || "") ? "https://gh-proxy.com/" + url.slice("https://".length) : "";
+/** 第三方代理（gh-proxy.com）已移除，恒返回空串。 */
+export function ghProxy() {
+  return "";
 }

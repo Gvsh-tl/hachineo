@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CFG, log, tz } from "./config.mjs";
+import { CFG, STATE_DIR, log, tz } from "./config.mjs";
 import { SETTINGS, SETTINGS_HAD_LEGACY_KEYS, saveSettings } from "./settings-store.mjs";
 import { MODEL_ID_RE, cleanModels, extraModelsOf, normalizeModels, okWindow } from "./model-codec.mjs";
 export { MODEL_ID_RE, extraModelsOf };
@@ -25,7 +25,7 @@ import {
 export { fetchKeyed, modelsUrlOk };
 
 // ── 厂商配置（正式发行版 4 个内置预设：Google OAuth 订阅与企业、Gemini API Key 官方与自定义；开发版 !sealed() 额外开放 openai 交叉测试桥）──
-const PROVIDERS_FILE = path.join(CFG.home, "ccapp-providers.json");
+const PROVIDERS_FILE = path.join(STATE_DIR, "ccapp-providers.json");
 export const SEED_FILE = process.env.CCAPP_SEED || "/sdcard/DeepSeekHarness/claude-apk/config.json";
 
 // 配置文件缺失时的最小兜底（Codex 回落 ChatGPT 订阅登录，AGY 回落 Google Antigravity）
@@ -807,7 +807,7 @@ export async function fetchProviderModels(b = {}) {
   }
 }
 // ── 本机 token 账本（ccapp-billing.json）─────────────────────────────
-const BILL_FILE = path.join(CFG.home, "ccapp-billing.json");
+const BILL_FILE = path.join(STATE_DIR, "ccapp-billing.json");
 // 账本缺字段时 noteTokenDelta 会抛异常，而 server.mjs 不接 uncaughtException（整条 result 会带崩网关）。
 // 读进来先补成完整形状；整体不是对象就按空账本处理。
 function billShape(j, metaOut = null) {
@@ -927,26 +927,9 @@ function noteAdd(id, add, tsMs = Date.now()) {
   saveBill();
 }
 
-// 汇率：界面货币跟语言走（中文显示人民币，其余显示美元），账户币种不同时按汇率换算并标「≈」。半天取一次
-// 取不到时退避（0.6.9 审计 195-E.11：以前每次 /api/billing 都重新去等，离线时每次多等十几秒）：
-// 失败后 1 分钟内不再试，连续失败翻倍到 1 小时；同时只有一个请求在路上，后来的等它
-let FX = null, FX_FAIL = 0, FX_NEXT = 0, FX_FLY = null;
+// 汇率外部请求已移除（离线/去云化策略：不再向 open.er-api.com 发起请求）
 export async function usdCny() {
-  if (FX && Date.now() - FX.at < 12 * 3600e3) return FX;
-  if (Date.now() < FX_NEXT) return FX;
-  if (FX_FLY) return FX_FLY;
-  FX_FLY = (async () => {
-    try {
-      const j = await fetchJson("https://open.er-api.com/v6/latest/USD", {});
-      if (j.result === "success" && j.rates && j.rates.CNY) { FX = { rate: +j.rates.CNY, at: Date.now(), src: "open.er-api.com" }; FX_FAIL = 0; return FX; }
-      throw new Error("返回不对");
-    } catch (e) {
-      FX_FAIL++; FX_NEXT = Date.now() + Math.min(3600e3, 60e3 * 2 ** (FX_FAIL - 1));
-      log(`汇率获取失败：${e.message}（${Math.round((FX_NEXT - Date.now()) / 60e3)} 分钟内不再试）`);
-      return FX;
-    } finally { FX_FLY = null; }
-  })();
-  return FX_FLY;
+  return null;
 }
 
 async function billingInfo(id) {

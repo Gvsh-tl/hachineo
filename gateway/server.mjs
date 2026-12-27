@@ -38,7 +38,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { CFG, LAST_LANG, LIVE, PATHS, PREFIX, log, reqLang } from "./gw/config.mjs";
+import { CFG, LAST_LANG, LIVE, PATHS, PREFIX, STATE_DIR, log, reqLang } from "./gw/config.mjs";
 import { SETTINGS, routeSettings, saveSettings } from "./gw/settings.mjs";
 import { API_KEY, PROVIDER, getBillLastBrainBatchId, noteTokenDelta, routeProviders, setBillLastBrainBatchId } from "./gw/providers.mjs";
 import { fetchModels, normEffort } from "./gw/models.mjs";
@@ -178,6 +178,7 @@ try { fs.mkdirSync(CFG.workspace, { recursive: true }); } catch {}
 // 以前一律 * —— 别的应用在共享存储放个恶意仓库就能借 git 执行命令（0.6.9 审计 P1-10，见 gw/gitsafe.mjs）
 syncGitSafe(PROJECTS.map((p) => p.path));
 try { fs.mkdirSync(CFG.home, { recursive: true }); } catch {}
+try { fs.mkdirSync(STATE_DIR, { recursive: true }); } catch { /* 状态目录已存在或稍后由写盘兜底创建 */ }
 try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch {}
 
 // 界面专用地址：同一个处理函数再听一份。听不上（被别的应用抢先占了）App 核身份时会发现不是真网关、不交凭据；

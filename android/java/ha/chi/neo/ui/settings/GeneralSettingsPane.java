@@ -191,7 +191,6 @@ public final class GeneralSettingsPane extends FrameLayout implements SettingsCa
         v.motionSeg.setSelected(UiPrefsCodec.normalizeMotionMode(UiPrefsStore.getString(appCtx, "cc.motion", "auto")));
         v.foldSeg.setSelected("0".equals(UiPrefsStore.getString(appCtx, "cc_lay_fold", "1")) ? "0" : "1");
         v.enterBtn.setText(GeneralSettingsHelper.enterKeyLabel(UiPrefsStore.getString(appCtx, "cc.enterKey", "send")));
-        v.syncCodexPrefs();
         renderAccentSwatches();
         renderMsgActsAndFonts();
     }

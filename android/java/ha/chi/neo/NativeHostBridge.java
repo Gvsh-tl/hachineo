@@ -42,8 +42,18 @@ public final class NativeHostBridge {
     public static boolean bridgeOnly() { return AppConfig.BRIDGE_ONLY; }
     public static boolean withDevBridge() { return AppConfig.WITH_DEV_BRIDGE; }
     public static String appLabel() { return AppConfig.APP_LABEL; }
-    public static String appEngine() { return AppConfig.APP_ENGINE; }
-    public static boolean isCodex() { return "codex".equals(AppConfig.APP_ENGINE); }
+    public static String appEngine() { return DualEngineState.activeEngine(); }
+    public static boolean isCodex() { return DualEngineState.isCodexActive(); }
+    public static boolean isDualEngine() { return DualEngineState.isDualEnabled(); }
+    public static boolean isEngineOnline(String engine) { return Env.channelFor(engine).proveGateway(false); }
+    public static boolean isCodexCliReady(Context ctx) { return DualEngineState.isCliReady(ctx, true); }
+    public static boolean isAgyCliReady(Context ctx) { return DualEngineState.isCliReady(ctx, false); }
+    public static void installCodexCliAsync(Context ctx) { if (ctx != null) Updater.get(ctx.getApplicationContext()).installCodexCliAsync(); }
+    public static boolean switchEngine(Activity act, String targetEngine) {
+        return DualEngineState.switchAndRecreate(act, targetEngine, () -> {
+            synchronized (BRIDGE_PROOF_LOCK) { bridgeCredGen++; bridgeProvedGen = -1L; ignoredRestartCookie = ""; ignoredRestartSpawnKey = ""; restartIgnoreUntilNs = 0L; }
+        });
+    }
     public static int acquireSensitiveWindow(Context ctx) { return SensitiveWindowGuard.acquire(unwrapActivity(ctx)); }
     public static int releaseSensitiveWindow(Context ctx) { return SensitiveWindowGuard.release(unwrapActivity(ctx)); }
     public static void clearSensitiveWindow(Context ctx) { SensitiveWindowGuard.forceReleaseAll(unwrapActivity(ctx)); }
@@ -512,8 +522,4 @@ public final class NativeHostBridge {
     public static void checkNotOwnPrivateUri(Context ctx, Uri uri) throws IOException {
         HostUpload.checkNotOwnPrivateUri(ctx, uri);
     }
-
-    /** Codnexture 开源版匿名日活开关（HachiNeo 恒返回 false、写入为空操作）。 */
-    public static boolean anonStatsEnabled(Context ctx) { return CodexAnonStats.isEnabled(ctx); }
-    public static void setAnonStatsEnabled(Context ctx, boolean on) { CodexAnonStats.setEnabled(ctx, on); }
 }

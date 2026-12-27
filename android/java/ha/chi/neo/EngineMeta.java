@@ -23,9 +23,9 @@ public record EngineMeta(String engine, String appPkg, String appLabel, int port
         return new EngineMeta(engine, pkg, label, port);
     }
 
-    /** 读取当前构建期 AppConfig 构造元信息。 */
+    /** 读取当前生效的引擎元信息（双引擎模式下跟随运行期激活引擎，单引擎模式下等价于 AppConfig）。 */
     public static EngineMeta current() {
-        return fromConfig(AppConfig.APP_PKG, AppConfig.PORT, AppConfig.APP_LABEL, AppConfig.APP_ENGINE);
+        return fromConfig(AppConfig.APP_PKG, DualEngineState.activePort(), AppConfig.APP_LABEL, DualEngineState.activeEngine());
     }
 
     public static boolean currentIsCodex() { return current().isCodex(); }

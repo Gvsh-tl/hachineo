@@ -14,7 +14,7 @@ import { onShutdown } from "./crashguard.mjs";
 // since：开始实时记录的时刻；它之前的小时可以从历史会话补算（imported 记补算时间，null = 还没补过）。
 // 桶：m 消息数、t 回复轮数、tl 工具调用、i 输入 token（含缓存）、o 输出 token、s 当时用过的会话、md 各模型的轮数；x = 补算来的
 //     （0.3.13 起）c 读缓存的输入 token（i 的一部分，算缓存命中）、mt 各模型的 token（i+o）、st 各会话的 token（i+o，用量页「最费的对话」）
-const USAGE_FILE = path.join(CFG.home, "ccapp-usage.json");
+const USAGE_FILE = path.join(CFG.stateDir, "ccapp-usage.json");
 export const QUARTER_MS = 15 * 60_000;
 export const usageQuarter = (ts) => Math.floor(ts / QUARTER_MS);
 const usageDefault = () => ({ v: 1, since: Date.now(), imported: null, off: false, hours: {}, quarters: {} });

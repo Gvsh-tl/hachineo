@@ -60,7 +60,7 @@ async function fetchOne(url) {
 }
 
 export async function refreshNotices(force = false) {
-  if (SETTINGS.remoteNotices === false) return;
+  if (SETTINGS.remoteNotices !== true) return;
   if (busy) return busy;
   if (!force && Date.now() - fetchedAt < EVERY) return;
   busy = (async () => {
@@ -132,11 +132,8 @@ let noticesTimer = null;
 export function stopNotices() {
   if (noticesTimer) { clearInterval(noticesTimer); noticesTimer = null; }
 }
-export function startNotices({ force = false } = {}) {
-  if (noticesTimer || (!force && !LIVE)) return false;
-  noticesTimer = setInterval(() => refreshNotices().catch(() => {}), EVERY);
-  noticesTimer.unref?.();
-  return true;
+export function startNotices() {
+  return false;
 }
 onShutdown("远程公告刷新", stopNotices);
 
@@ -144,7 +141,7 @@ onShutdown("远程公告刷新", stopNotices);
 // POST /api/notices/dismiss {id}：知道了
 export async function routeNotices(req, res, u, p) {
   if (p === "/api/notices" && req.method === "GET") {
-    if (SETTINGS.remoteNotices === false) {
+    if (SETTINGS.remoteNotices !== true) {
       return sendJson(res, 200, { ok: true, items: [], disabled: true, error: "", at: fetchedAt, fetching: false, cached: !!data });
     }
     await Promise.race([refreshNotices().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);

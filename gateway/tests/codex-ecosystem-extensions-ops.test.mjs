@@ -665,13 +665,13 @@ test("devside.mjs & ccverified.mjs: Codex manifest 走 .gh-proxy 兜底、跳过
   withCodexPorts(t);
   _devsideForTest.clearVersionCache();
 
-  // .gh-proxy 关闭时仅直连；开启时追加 gh-proxy.com 备用地址
+  // 第三方代理 gh-proxy.com 已永久移除：无论开关如何均只走直连地址
   setGhProxyPreference(false, { syncMarker: true });
   assert.equal(_devsideForTest.codexManifestUrls().length, 1);
   setGhProxyPreference(true, { syncMarker: true });
   const urls = _devsideForTest.codexManifestUrls();
-  assert.equal(urls.length, 2);
-  assert.match(urls[1], /^https:\/\/gh-proxy\.com\/github\.com\//);
+  assert.equal(urls.length, 1);
+  assert.doesNotMatch(urls[0], /gh-proxy\.com/);
 
   const crypto = await import("node:crypto");
   const { canonicalManifestPayload } = await import("../gw/install-codex.mjs");

@@ -14,7 +14,7 @@ import { SID_RE, listTrash } from "./sessionops.mjs";
 import { findLineOffset, transcriptItems } from "./transcript.mjs";
 import { publish } from "./bus.mjs";
 
-const FILE = path.join(CFG.home, "ccapp-bookmarks.json");
+const FILE = path.join(CFG.stateDir, "ccapp-bookmarks.json");
 const PER_SESSION = 50, TOTAL = 2000;
 const UUID_RE = /^[0-9a-f-]{8,64}$/i;
 

@@ -216,8 +216,8 @@ export function snapshot() {
 export const publishState = () => { const saved = saveRunMark(); publish({ type: "state", ...snapshot() }); return saved; };
 
 // ── 被系统杀掉后接得上（A2）：运行中与排队状态实时落盘，崩溃重启后记为已中断并挂起队列 ──
-const RUN_MARK = path.join(CFG.home, "ccapp-run-mark.json");
-const INTR_FILE = path.join(CFG.home, "ccapp-interrupted.json");
+const RUN_MARK = path.join(CFG.stateDir, "ccapp-run-mark.json");
+const INTR_FILE = path.join(CFG.stateDir, "ccapp-interrupted.json");
 // 中断原因：安装包指纹变化=更新，SIGTERM/SIGINT=stop，其余=系统回收
 const APP_ID = (() => { try { return crypto.createHash("sha256").update(fs.readFileSync(path.join(HERE, "FILES"))).digest("hex").slice(0, 16); } catch { return ""; } })();
 let STOPPING = false;

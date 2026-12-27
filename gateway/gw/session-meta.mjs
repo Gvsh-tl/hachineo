@@ -30,7 +30,7 @@ export function saveNames() {
 }
 
 // 置顶表：会话号 → 置顶时刻
-const PINS_FILE = path.join(CFG.home, "ccapp-session-pins.json");
+const PINS_FILE = path.join(CFG.stateDir, "ccapp-session-pins.json");
 const pinsShape = (j) => {
   if (!isObj(j)) return undefined;
   const out = {};
@@ -47,7 +47,7 @@ export function savePins() {
 }
 
 // 杂项表：会话号 → true/false（用户在菜单里显式归入或移出杂项，优先级高于自动识别）
-const MISC_FILE = path.join(CFG.home, "ccapp-session-misc.json");
+const MISC_FILE = path.join(CFG.stateDir, "ccapp-session-misc.json");
 const miscShape = (j) => {
   if (!isObj(j)) return undefined;
   const out = {};

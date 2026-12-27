@@ -96,7 +96,7 @@ export function locateUserTurn(id, userText, after, uuid = "") {
 export const EDITS_DIR = path.join(TRASH_DIR, ".edits");
 const UNDO = new Map();
 export function recordUndoEdit(id, entry) { if (entry) UNDO.set(id, entry); else UNDO.delete(id); pruneEdits(id); }
-const ORPHAN_FILE = path.join(CFG.home, "ccapp-session-orphans.json");
+const ORPHAN_FILE = path.join(CFG.stateDir, "ccapp-session-orphans.json");
 const ORPHAN_HEADS = new Map();
 function loadOrphans() {
   const r = loadState(ORPHAN_FILE, {

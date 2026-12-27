@@ -422,7 +422,8 @@ test("fonts.mjs: 满额时先认重再判断数量，避免并发导入把已有
 });
 
 test("A-P0-1..5 Android 宿主: ProofFlight 纪元/单飞、fetchStatic 限时限流、PAUSE_LOCK 引用计数与异步停网关", () => {
-  const envSrc = fs.readFileSync(path.join(root, "android", "java", "ha", "chi", "neo", "Env.java"), "utf8");
+  const envSrc = fs.readFileSync(path.join(root, "android", "java", "ha", "chi", "neo", "Env.java"), "utf8")
+    + "\n" + fs.readFileSync(path.join(root, "android", "java", "ha", "chi", "neo", "GatewayChannel.java"), "utf8");
   const gwSrc = fs.readFileSync(path.join(root, "android", "java", "ha", "chi", "neo", "GatewayService.java"), "utf8");
   const mainSrc = fs.readFileSync(path.join(root, "android", "java", "ha", "chi", "neo", "MainActivity.java"), "utf8");
   assert.ok(envSrc.includes("class ProofFlight") && envSrc.includes("bootEpoch"), "Env.java 应使用 ProofFlight + bootEpoch 防跨代单飞污染");

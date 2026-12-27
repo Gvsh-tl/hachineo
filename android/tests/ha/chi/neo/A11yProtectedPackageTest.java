@@ -76,14 +76,13 @@ public final class A11yProtectedPackageTest {
             flagDir.delete();
 
             Files.write(flagDir.toPath(), "1\n".getBytes(StandardCharsets.UTF_8));
-            checkBool("file .gh-proxy turns on fallback", true, Installer.ghProxyEnabled(files));
+            checkBool("legacy .gh-proxy file remains disabled", false, Installer.ghProxyEnabled(files));
 
             flagDir.delete();
-            checkBool("deleting .gh-proxy turns off fallback", false, Installer.ghProxyEnabled(files));
+            checkBool("deleting .gh-proxy stays disabled", false, Installer.ghProxyEnabled(files));
 
-            checkBool("ghProxy rewrites github.com", true,
-                "https://gh-proxy.com/github.com/a/b/releases/download/v1/x.apk".equals(
-                    Installer.ghProxy("https://github.com/a/b/releases/download/v1/x.apk")));
+            checkBool("ghProxy disabled for github.com", true,
+                Installer.ghProxy("https://github.com/a/b/releases/download/v1/x.apk") == null);
             checkBool("ghProxy ignores non-github host", true,
                 Installer.ghProxy("https://dl.cccodroid.net/x.apk") == null);
         } finally {

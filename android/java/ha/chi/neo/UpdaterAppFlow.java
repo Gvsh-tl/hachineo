@@ -317,7 +317,10 @@ final class UpdaterAppFlow {
         Installer.write(it.file, new String(it.modules, StandardCharsets.UTF_8));
     }
 
-    /** 下载来的 APK 必须是本应用、同一把签名钥匙。签名不同系统本来也拒装，这里先挡住，免得弹一个必失败的确认框 */
+    /** 本地 APK 更新扫描（委派给 LocalApkUpdater，零网络请求）。 */
+    static void checkLocalApp(Updater u) throws Exception { LocalApkUpdater.checkLocalApp(u); }
+
+    /** 下载或本地加载的 APK 必须是本应用、与当前已装 APK 同证书（支持自签本地更新），且严格防降级。 */
     static void checkApkSigner(Updater u, File apk) throws Exception { checkApkSigner(u, apk, u.wantFlavor()); }
 
     static void checkApkSigner(Updater u, File apk, String expectedFlavor) throws Exception {
@@ -328,16 +331,16 @@ final class UpdaterAppFlow {
         if (!sa.equals(Apk.signer(pm.getPackageInfo(u.ctx.getPackageName(), Apk.SIG_FLAGS)))) {
             throw new IOException(Tr.t("安装包签名与本应用不一致，拒绝安装"));
         }
-        // 只比「已装的那张」不够：已装的被换过（root、别的安装途径），比较基准就跟着换了。另外钉死发布证书（更新链复盘 U-03）
-        if (!UpdaterCodexHelper.isAllowedSigner(AppConfig.APP_ENGINE, sa)) throw new IOException(UpdaterCodexHelper.wrongSignerError());
         String got = a.applicationInfo != null && a.applicationInfo.targetSdkVersion >= 29 ? "36" : "28";
-        if (!got.equals(expectedFlavor)) throw new IOException(Tr.f("下载的是 targetSdk {0} 的安装包，要的是 {1}", got, expectedFlavor));
-        // 比真实版本号，别只信更新源声称的 tag（审查 10-29 第六份 低1）：同版本只在换 28/36 时才装，不然中间人能让它反复重装
+        if (expectedFlavor != null && !expectedFlavor.isEmpty() && !"auto".equals(expectedFlavor) && !got.equals(expectedFlavor)) {
+            throw new IOException(Tr.f("安装包是 targetSdk {0}，需要 {1}", got, expectedFlavor));
+        }
+        // 比真实版本号，防重放或降级安装
         PackageInfo me = pm.getPackageInfo(u.ctx.getPackageName(), 0);
         String mine = u.ctx.getApplicationInfo().targetSdkVersion >= 29 ? "36" : "28";
         long va = versionCode(a), vm = versionCode(me);
         if (va < vm || (va == vm && got.equals(mine))) {
-            throw new IOException(Tr.f("下载的安装包版本（{0}）不比已装的新，不装", a.versionName));
+            throw new IOException(Tr.f("安装包版本（{0}）不比已装的新，不装", a.versionName));
         }
     }
 

@@ -208,26 +208,18 @@ public final class FirstRunInstallPlan {
         );
     }
 
-    /** 读取 files/.gh-proxy 开关状态（缺失、空目录或同名目录一律按关闭处理）。 */
+    /** 第三方代理（gh-proxy.com）已移除，恒返回 false。 */
     public static boolean isGhProxyEnabled(File filesDir) {
-        return filesDir != null && new File(filesDir, GH_PROXY_FLAG_FILE).isFile();
+        return false;
     }
 
-    /** 写入或删除 files/.gh-proxy 开关文件，并返回落盘后的真实状态。 */
+    /** 清理历史残留的 .gh-proxy 标记，恒返回 false。 */
     public static boolean setGhProxyEnabled(File filesDir, boolean enabled) {
-        if (filesDir == null) return false;
-        File flag = new File(filesDir, GH_PROXY_FLAG_FILE);
-        if (enabled) {
-            try {
-                File parent = flag.getParentFile();
-                if (parent != null && !parent.exists()) parent.mkdirs();
-                if (flag.isDirectory()) return false;
-                Files.write(flag.toPath(), "1\n".getBytes(StandardCharsets.UTF_8));
-            } catch (IOException ignored) { /* 落盘失败时以下方真实文件状态为准 */ }
-        } else if (flag.isFile()) {
-            flag.delete();
+        if (filesDir != null) {
+            File flag = new File(filesDir, GH_PROXY_FLAG_FILE);
+            if (flag.isFile()) flag.delete();
         }
-        return isGhProxyEnabled(filesDir);
+        return false;
     }
 
     private static Set<String> normalizeSelectable(Collection<String> selectedIds, Collection<ModuleSpec> catalog) {

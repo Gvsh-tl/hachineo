@@ -35,9 +35,9 @@ export const SETTINGS = {
   titleModel: null,
   // 不在输入栏模型选单里显示的接口（只是不显示，配置照留；正在用的、全局默认的那家照样显示）
   hiddenProviders: [],
-  // 接收维护者经签名源发布的远程公告（gw/notices.mjs，每 3 小时纯静态 GET）；关闭后不再发起任何公告请求
-  remoteNotices: true,
-  // GitHub 下载是否允许最后兜底走第三方公共代理 gh-proxy.com（默认关；开启后对方可见公网 IP 与下载链接，内容仍按 sha256/签名校验）
+  // 远程公告默认禁用，不向 GitHub raw 发起后台轮询
+  remoteNotices: false,
+  // 第三方公共代理 gh-proxy.com 已彻底禁用
   ghProxy: false,
   // 内置工作岛：经 /api/events?notify=1 向宿主推实时状态帧，适配 Android 16+ 实况通知与可选触摸穿透悬浮胶囊（默认关）
   builtinWorkIsland: false,
@@ -119,8 +119,8 @@ function loadSettings() {
   if ("staticCompat" in SETTINGS) { delete SETTINGS.staticCompat; setImmediate(saveSettings); }
   // 敏感操作再确认没有关闭口子：旧设置里存过 false 的改回 true，别让一次误写跨重启生效
   if (SETTINGS.guard !== true) { SETTINGS.guard = true; setImmediate(saveSettings); }
-  SETTINGS.remoteNotices = SETTINGS.remoteNotices !== false;
-  SETTINGS.ghProxy = SETTINGS.ghProxy === true;
+  SETTINGS.remoteNotices = false;
+  SETTINGS.ghProxy = false;
   SETTINGS.builtinWorkIsland = SETTINGS.builtinWorkIsland === true;
 }
 
@@ -148,50 +148,23 @@ export function settingsDiskCheck() {
   return saveSettings();
 }
 
-/** GitHub 备用加速代理（gh-proxy.com）是否开启：CFG.runtime 存在时以 files/.gh-proxy 文件为唯一真源（与 Updater.java / InstallDownload.java 契约一致） */
+/** 第三方代理（gh-proxy.com）已禁用，恒返回 false */
 export function ghProxyEnabled() {
+  return false;
+}
+
+export function writeGhProxyMarker() {
   if (CFG.runtime) {
-    try { return fs.statSync(path.join(CFG.runtime, ".gh-proxy")).isFile(); } catch { /* 未启用代理标记按关闭处理 */ return false; }
+    try { fs.rmSync(path.join(CFG.runtime, ".gh-proxy"), { force: true }); } catch { /* 清理旧标记失败不影响代理禁用状态 */ }
   }
-  return SETTINGS.ghProxy === true;
+  return { ok: true, touched: false, prev: false };
 }
 
-export function writeGhProxyMarker(want) {
-  const prev = ghProxyEnabled();
-  if (!CFG.runtime) return { ok: true, touched: false, prev };
-  const file = path.join(CFG.runtime, ".gh-proxy");
-  try {
-    fs.mkdirSync(CFG.runtime, { recursive: true });
-    if (want) {
-      if (!writeAtomic(file, "1\n", { mode: 0o600 })) {
-        return { ok: false, touched: false, prev, error: "write .gh-proxy failed" };
-      }
-    } else {
-      fs.rmSync(file, { force: true });
-    }
-    return { ok: true, touched: true, prev };
-  } catch (e) {
-    return { ok: false, touched: false, prev, error: e.message };
-  }
-}
+export function rollbackGhProxyMarker() {}
 
-export function rollbackGhProxyMarker(prev) {
-  try { writeGhProxyMarker(!!prev); } catch { /* 失败回滚尽力恢复，不掩盖原始写盘错误 */ }
-}
-
-export function setGhProxyPreference(want, { syncMarker = true } = {}) {
-  const next = !!want;
-  const prevSetting = SETTINGS.ghProxy;
-  let mr = { ok: true, touched: false, prev: prevSetting === true };
-  if (syncMarker) {
-    mr = writeGhProxyMarker(next);
-    if (!mr.ok) return { ok: false, error: mr.error };
-  }
-  SETTINGS.ghProxy = next;
-  if (!saveSettings()) {
-    SETTINGS.ghProxy = prevSetting;
-    if (syncMarker && mr.touched) rollbackGhProxyMarker(mr.prev);
-    return { ok: false, error: "save settings failed" };
-  }
-  return { ok: true, ghProxy: next };
+export function setGhProxyPreference(_want, { syncMarker = true } = {}) {
+  if (syncMarker) writeGhProxyMarker();
+  SETTINGS.ghProxy = false;
+  if (!saveSettings()) return { ok: false, error: "save settings failed" };
+  return { ok: true, ghProxy: false };
 }

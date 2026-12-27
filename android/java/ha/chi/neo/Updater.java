@@ -109,7 +109,10 @@ final class Updater {
         volatile UpdateFreshness freshness;
         Item(String id, String name) { this.id = id; this.name = name; }
         JSONObject json() throws Exception {
-            JSONObject o = new JSONObject().put("id", id).put("name", Tr.t(name)).put("current", current).put("latest", latest)
+            String displayName = "claude".equals(id)
+                ? (CodexFirstRunHelper.isCodexEngine() ? "Codex CLI" : "Antigravity CLI (agy)")
+                : name;
+            JSONObject o = new JSONObject().put("id", id).put("name", Tr.t(displayName)).put("current", current).put("latest", latest)
                 .put("state", state).put("message", message).put("done", done).put("total", total);
             if (freshness != null) freshness.writeFieldsTo(o);
             return o;
@@ -140,7 +143,7 @@ final class Updater {
 
     // ── 配置与状态 ───────────────────────────────────────────────────────
     SharedPreferences prefs() { return ctx.getSharedPreferences("upd", Context.MODE_PRIVATE); }
-    boolean auto() { return prefs().getBoolean("auto", true); }
+    boolean auto() { return prefs().getBoolean("auto", false); }
 
     void syncAutoMarker() {
         File f = new File(env.files, ".upd-auto-off");
@@ -231,8 +234,14 @@ final class Updater {
             lastError = "";
             refreshCurrent();
             boolean appBlocked = appUpdateBlocked();
-            boolean sameAppRepo = appRepo().equals(REPO);
-            if (appBlocked) synchronized (this) { app.latest = app.current; app.url = null; app.set("uptodate", ""); }
+            if (appBlocked) {
+                synchronized (this) { app.latest = app.current; app.url = null; app.set("uptodate", ""); }
+            } else {
+                try { UpdaterAppFlow.checkLocalApp(this); }
+                catch (Exception e) {
+                    synchronized (this) { if (canOverwriteAppOnCheck(app.state, appWaiting, devkitMoving())) app.set("error", e.getMessage()); }
+                }
+            }
             String[] ghErr = new String[1];
             boolean[] ghRateLimited = new boolean[1];
             JSONArray[] lists = fetchLists(ghErr, ghRateLimited);
@@ -247,28 +256,6 @@ final class Updater {
                     else if (canOverwriteDevkitOnCheck(devkit.state) && !"damaged".equals(devkit.state) && !devkitRepairLoopBlocked) {
                         UpdaterCodexHelper.onDevkitGitHubUnreachable(devkit, UpdaterDevkitStaging.pinnedInstalled(this), ghRateLimited[0], lastError);
                     }
-                }
-            }
-            if (!appBlocked) {
-                String[] appErr = ghErr;
-                boolean[] appRl = ghRateLimited;
-                JSONArray appRels = rels;
-                boolean appMirror = mirror;
-                if (!sameAppRepo) {
-                    appErr = new String[1];
-                    appRl = new boolean[1];
-                    appMirror = false;
-                    appRels = UpdaterCodexHelper.fetchAppReleases(feedFor(appRepo()), appRepo(), UpdaterCodexHelper.appFeedCacheDir(env.home, AppConfig.APP_ENGINE), appErr, appRl);
-                }
-                if (appRels == null) {
-                    synchronized (this) { if (canOverwriteAppOnCheck(app.state, appWaiting, devkitMoving())) UpdaterCodexHelper.onAppFetchError(app, appRl[0], appErr[0]); }
-                } else try {
-                    checkApp(appRels);
-                    if (appMirror && !"error".equals(app.state)) {
-                        app.message = app.message.isEmpty() ? Tr.t("来自 hachineo.net 镜像") : app.message + Tr.t(" · 来自 hachineo.net 镜像");
-                    }
-                } catch (Exception e) {
-                    synchronized (this) { if (canOverwriteAppOnCheck(app.state, appWaiting, devkitMoving())) app.set("error", e.getMessage()); }
                 }
             }
             if (rels != null) {
@@ -334,36 +321,6 @@ final class Updater {
 
     static String latestApp(JSONArray rels) { return UpdaterVersionHelper.latestApp(rels, APP_TAG_RE); }
 
-    // 和 apply 同一把锁：apply 占槽与这里改目标不会交错（05-008）
-    private synchronized void checkApp(JSONArray rels) throws Exception {
-        if ("downloading".equals(app.state) || "installing".equals(app.state) || !appInstallTaskId.isEmpty() || appWaiting
-            || "ready".equals(app.state) && devkitMoving()) return;
-        appInstallGen++;
-        String want = wantFlavor(), name = apkName(want);
-        UpdaterCodexHelper.AppReleaseMatch m = UpdaterCodexHelper.findAppRelease(rels, APP_TAG_RE, name);
-        if (!m.found()) {
-            UpdaterCodexHelper.clearDownloadTarget(app);
-            UpdaterCodexHelper.onAppReleaseNotFound(app, m, !want.equals(flavor()), name);
-            return;
-        }
-        app.latest = m.version;
-        int c = cmpVer(app.latest, app.current);
-        boolean swap = c == 0 && !want.equals(flavor());
-        app.freshness = UpdateFreshness.onRemoteVerified(app.current, !app.current.isEmpty(), app.latest, c > 0 || swap, System.currentTimeMillis());
-        if (c < 0 || c == 0 && !swap) { UpdaterCodexHelper.clearDownloadTarget(app); app.set("uptodate", ""); return; }
-        UpdaterCodexHelper.AssetInfo a = m.asset;
-        app.url = a.downloadUrl;
-        String gh = "https://github.com/" + appRepo() + "/releases/download/" + m.tag + "/" + name;
-        app.alt = app.url.equals(gh) ? (MIRROR == null ? null : MIRROR + "/dl/" + m.tag + "/" + name) : gh;
-        app.alt2 = DL == null ? null : DL + "/dl/" + m.tag + "/" + name;
-        app.size = a.size;
-        app.sha = a.digest.startsWith("sha256:") ? a.digest.substring(7).toLowerCase(Locale.ROOT) : null;
-        if (!UpdaterVersionHelper.isSha(app.sha)) { UpdaterCodexHelper.clearDownloadTarget(app); app.set("error", Tr.f("v{0} 的 {1} 没有 sha256 校验值，不下载", app.latest, name)); return; }
-        app.file = new File(env.files, "updates/" + UpdaterCodexHelper.stagedApkPrefix(AppConfig.APP_ENGINE) + app.latest + "-" + want + ".apk");
-        String note = swap ? Tr.f("换成 targetSdk {0} 的安装包", want) : m.release.prerelease ? Tr.t("预览版") : "";
-        app.set(isReadyApk(app.file, app.size, app.sha) ? "ready" : "available", note);
-    }
-
     static boolean hasZipHeader(File f) { return UpdaterVersionHelper.hasZipHeader(f); }
     static boolean isReadyApk(File f, long expectedSize, String expectedSha) { return UpdaterVersionHelper.isReadyApk(f, expectedSize, expectedSha); }
 
@@ -374,8 +331,7 @@ final class Updater {
             String v = claude.latest;
             if (!v.isEmpty() && !claudeDowngrade(v)) apply("claude", false, v);
         }
-        if (!appUpdateBlocked() && "available".equals(app.state)) apply("app", false);
-        else if (!appUpdateBlocked() && "ready".equals(app.state)) UpdaterAppFlow.maybeSilentInstallApp(this);
+        if (!appUpdateBlocked() && "ready".equals(app.state)) UpdaterAppFlow.maybeSilentInstallApp(this);
         if ("available".equals(devkit.state) && unmetered) apply("devkit", false);
         else if ("ready".equals(devkit.state)) UpdaterAppFlow.notifyReady(this, devkit);
     }
@@ -414,6 +370,18 @@ final class Updater {
             catch (Exception ignored) { return new JSONObject(); }
         }
         return UpdaterAppFlow.applyLocked(this, it, id, user, version);
+    }
+
+    /** 双引擎模式下按需后台安装 Codex CLI（不中断 AGY 引擎）。 */
+    void installCodexCliAsync() {
+        synchronized (this) {
+            if ("installing".equals(claude.state) || "downloading".equals(claude.state)) return;
+            claude.set("installing", Tr.t("正在安装 Codex CLI…"));
+        }
+        new Thread(() -> {
+            CodexFirstRunHelper.reinstallCodex(env, installer(claude), claude);
+            refreshCurrent();
+        }, "upd-codex-cli").start();
     }
 
     void installApp() {

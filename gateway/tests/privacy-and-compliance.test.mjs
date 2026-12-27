@@ -40,24 +40,20 @@ process.env.CCAPP_CLAUDE_VERIFIED_URL = `${BASE}/verified.json`;
 const { refreshNotices, routeNotices } = await import("../gw/notices.mjs");
 const { refreshVerified, autoUpdateOff } = await import("../gw/ccverified.mjs");
 
-test("ghProxy 默认关闭，且 CFG.runtime 下以 .gh-proxy 文件为唯一真源", () => {
+test("ghProxy 已永久禁用：无论 .gh-proxy 标记或内存状态如何均恒返回 false / 空串", () => {
   const flag = path.join(CFG.runtime, ".gh-proxy");
   fs.rmSync(flag, { force: true });
   SETTINGS.ghProxy = false;
   assert.equal(ghProxyEnabled(), false);
   assert.equal(ghProxy("https://github.com/org/repo/releases/download/v1/pkg.tar.gz"), "");
 
-  // 即使内存中残留旧 SETTINGS.ghProxy = true，只要 .gh-proxy 文件已删（例如外壳/重置已关），也不得偷走代理
   SETTINGS.ghProxy = true;
   assert.equal(ghProxyEnabled(), false);
 
   fs.mkdirSync(CFG.runtime, { recursive: true });
   fs.writeFileSync(flag, "1\n");
-  assert.equal(ghProxyEnabled(), true);
-  assert.equal(
-    ghProxy("https://github.com/org/repo/releases/download/v1/pkg.tar.gz"),
-    "https://gh-proxy.com/github.com/org/repo/releases/download/v1/pkg.tar.gz"
-  );
+  assert.equal(ghProxyEnabled(), false);
+  assert.equal(ghProxy("https://github.com/org/repo/releases/download/v1/pkg.tar.gz"), "");
   assert.equal(ghProxy("https://example.com/pkg.tar.gz"), "");
 
   fs.rmSync(flag, { force: true });

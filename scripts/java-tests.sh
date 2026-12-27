@@ -129,7 +129,6 @@ ha.chi.neo.CodexApprovalGuardRegressionTest
 ha.chi.neo.CodexHostLifecycleUpdateBackupTest
 ha.chi.neo.CodexIsolationSecurityTest
 ha.chi.neo.CodexUiAndBrandRegressionTest
-ha.chi.neo.CodexAnonStatsTest
 ha.chi.neo.GatewayStatusProbeTest
 ha.chi.neo.ui.shell.ClearVsNewSlashCommandTest
 ha.chi.neo.ui.widgets.PermCardBeta04PolishTest
@@ -387,6 +386,8 @@ public final class AppConfig {
     public static final String APP_PKG = "ha.chi.neo";
     public static final String MAIN_PKG = "ha.chi.neo";
     public static final int PORT = 9893;
+    public static final int CODEX_PORT = 9894;
+    public static final boolean DUAL_ENGINE = true;
     public static final boolean BRIDGE_ONLY = false;
     public static final boolean WITH_DEV_BRIDGE = false;
     public static final String APP_LABEL = "HachiNeo";
@@ -446,6 +447,8 @@ public final class AppConfig {
     public static final String APP_PKG = "ha.chi.codnexture";
     public static final String MAIN_PKG = "ha.chi.neo";
     public static final int PORT = 9894;
+    public static final int CODEX_PORT = 9894;
+    public static final boolean DUAL_ENGINE = false;
     public static final boolean BRIDGE_ONLY = false;
     public static final boolean WITH_DEV_BRIDGE = false;
     public static final String APP_LABEL = "Codnexture";

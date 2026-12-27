@@ -158,10 +158,14 @@ test("常驻后台模块（bus/tasks/notices/ccverified/agy-usage）：LIVE 门�
   const pairs = [
     ["bus", startBusHeartbeat, stopBusHeartbeat, 1],
     ["tasks", startTasksWatch, stopTasksWatch, 1],
-    ["notices", startNotices, stopNotices, 1],
-    ["ccverified", startCcVerified, stopCcVerified, 2],
     ["agy-usage", startAgyUsage, stopAgyUsage, 2],
   ];
+  // 去云化策略：后台静默轮询公告与验证清单已永久禁用，不建定时器
+  for (const [name, startFn] of [["notices", startNotices], ["ccverified", startCcVerified]]) {
+    const res = spyTimers(() => startFn({ force: true }));
+    assert.equal(res.ret, false, `${name}: 去云化禁用后即使 force 也应返回 false`);
+    assert.equal(res.created.length, 0, `${name}: 去云化禁用后不得创建定时器`);
+  }
 
   for (const [name, startFn, stopFn, expectedHandles] of pairs) {
     stopFn();
@@ -429,9 +433,13 @@ test("独立子进程验证 runShutdown()：清空全部已启定时器且进程
     assert.equal(r.status, 0, `runShutdown 子进程挂起或失败:\n${r.stderr}\n${r.stdout}`);
     const out = JSON.parse(r.stdout.trim().split("\n").filter(Boolean).pop());
     for (const [k, v] of Object.entries(out.started)) {
-      assert.equal(v, true, `${k} 应已启动`);
+      if (k === "notices" || k === "ccverified") {
+        assert.equal(v, false, `${k} 去云化禁用后应保持未启动`);
+      } else {
+        assert.equal(v, true, `${k} 应已启动`);
+      }
     }
-    assert.ok(out.activeBefore >= 12, `runShutdown 前应有 >=12 个活跃定时器，实际 ${out.activeBefore}`);
+    assert.ok(out.activeBefore >= 9, `runShutdown 前应有 >=9 个活跃定时器，实际 ${out.activeBefore}`);
     assert.equal(out.energyBefore, true);
     assert.equal(out.activeAfter, 0, `runShutdown 后必须清零所有定时器，剩余 ${out.activeAfter}`);
     assert.equal(out.energyAfter, false, "runShutdown 后 energy 采样器必须停止");

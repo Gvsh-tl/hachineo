@@ -157,8 +157,8 @@ final class FirstRunChooserHelper {
             boolean saved = FirstRunInstallPlan.setGhProxyEnabled(filesDir, checked);
             if (saved != checked) holder.syncFromDisk();
         });
-        card.setClickable(true);
-        card.setOnClickListener(v -> sw.toggle());
+        card.setClickable(false);
+        card.setVisibility(View.GONE);
         return holder;
     }
 

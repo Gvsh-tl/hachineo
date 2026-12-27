@@ -20,6 +20,9 @@ export const CFG = {
   upstream: process.env.CCAPP_UPSTREAM || (_isCodexBoot ? "https://api.openai.com/v1" : "https://generativelanguage.googleapis.com"),
   model: process.env.CCAPP_MODEL || (_isCodexBoot ? "gpt-5.4" : "gemini-3.8-flash"),
 };
+// 双引擎并发状态隔离目录：未指定 CCAPP_STATE_DIR 时保持回落 CFG.home（100% 兼容原有单引擎布局与测试）
+export const STATE_DIR = process.env.CCAPP_STATE_DIR ? path.resolve(process.env.CCAPP_STATE_DIR) : CFG.home;
+CFG.stateDir = STATE_DIR;
 // 会话号合法性正则放在叶子模块 config.mjs，避免 sessions ↔ sessionops ↔ queue 成环求值期触发 TDZ。
 // 只当单个目录名用：不许全是点（「.」「..」拼进路径就跳出了所在目录），也不许是 __proto__ 等原型键。
 export const SID_RE = /^(?!\.+$)(?!(__proto__|constructor|prototype)$)[A-Za-z0-9._-]{1,200}$/;
@@ -37,10 +40,10 @@ export const PATHS = {
   nodeLib: path.join(CFG.runtime, "node", "lib"),
   web: path.join(HERE, "web"),
   toolchain: process.env.CCAPP_TOOLCHAIN || path.join(CFG.home, "..", "toolchain"),
-  config: path.join(CFG.home, "ccapp-config.json"),
-  settings: path.join(CFG.home, "ccapp-settings.json"),
-  names: path.join(CFG.home, "ccapp-session-names.json"),
-  windows: path.join(CFG.home, "ccapp-model-windows.json"),
+  config: path.join(STATE_DIR, "ccapp-config.json"),
+  settings: path.join(STATE_DIR, "ccapp-settings.json"),
+  names: path.join(STATE_DIR, "ccapp-session-names.json"),
+  windows: path.join(STATE_DIR, "ccapp-model-windows.json"),
   projects: path.join(CFG.home, _isCodexBoot ? ".codex" : ".claude", "projects"),
 };
 

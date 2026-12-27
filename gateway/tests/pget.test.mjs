@@ -106,9 +106,9 @@ test("取消：返回非空错误，.part 和 .seg 留着好续传", async () =>
   assert.equal(fs.existsSync(f + ".seg"), true);
 });
 
-test("ghProxy：默认关闭；显式开启时只改写 github.com 的地址", () => {
+test("ghProxy：第三方代理已永久禁用，无论参数均返回空串", () => {
   assert.equal(ghProxy("https://github.com/a/b/releases/download/x/y.tgz"), "");
-  assert.equal(ghProxy("https://github.com/a/b/releases/download/x/y.tgz", true), "https://gh-proxy.com/github.com/a/b/releases/download/x/y.tgz");
+  assert.equal(ghProxy("https://github.com/a/b/releases/download/x/y.tgz", true), "");
   assert.equal(ghProxy("https://dl.cccodroid.net/x", true), "");
   assert.equal(ghProxy("", true), "");
 });

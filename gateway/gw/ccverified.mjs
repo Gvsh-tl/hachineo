@@ -45,6 +45,7 @@ export function autoUpdateOff() {
 }
 
 export function refreshVerified(force = false) {
+  if (!process.env.CCAPP_CLAUDE_VERIFIED_URL) return Promise.resolve();
   if (!hasCcVerified() || autoUpdateOff()) return Promise.resolve();
   if (busy) return busy;
   if (!force && Date.now() - fetchedAt < EVERY) return Promise.resolve();
@@ -87,13 +88,7 @@ export function stopCcVerified() {
   if (ccVerifiedPollTimer) { clearInterval(ccVerifiedPollTimer); ccVerifiedPollTimer = null; }
   ccVerifiedStarted = false;
 }
-export function startCcVerified({ force = false } = {}) {
-  if (!hasCcVerified() || ccVerifiedStarted || (!force && !LIVE)) return false;
-  ccVerifiedStarted = true;
-  ccVerifiedBootTimer = setTimeout(() => { ccVerifiedBootTimer = null; refreshVerified().catch(() => {}); }, 15000);
-  ccVerifiedBootTimer.unref?.();
-  ccVerifiedPollTimer = setInterval(() => refreshVerified().catch(() => {}), EVERY);
-  ccVerifiedPollTimer.unref?.();
-  return true;
+export function startCcVerified() {
+  return false;
 }
 onShutdown("版本验证刷新", stopCcVerified);

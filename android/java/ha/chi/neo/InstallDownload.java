@@ -131,14 +131,14 @@ final class InstallDownload {
         return 0L;
     }
 
-    static boolean ghProxyEnabled(File files) { return ha.chi.neo.ui.model.FirstRunInstallPlan.isGhProxyEnabled(files); }
-    static boolean setGhProxyEnabled(File files, boolean on) { return ha.chi.neo.ui.model.FirstRunInstallPlan.setGhProxyEnabled(files, on); }
-    boolean ghProxyEnabled() { return ghProxyEnabled(filesDir); }
-
-    static String ghProxy(String url) {
-        return url != null && url.startsWith("https://github.com/")
-            ? "https://gh-proxy.com/" + url.substring("https://".length()) : null;
+    static boolean ghProxyEnabled(File files) { return false; }
+    static boolean setGhProxyEnabled(File files, boolean on) {
+        ha.chi.neo.ui.model.FirstRunInstallPlan.setGhProxyEnabled(files, false);
+        return false;
     }
+    boolean ghProxyEnabled() { return false; }
+
+    static String ghProxy(String url) { return null; }
 
     /** 通用下载：断点续传 + 多源测速/切换 + 分段并行 + sha256 核验（sha 为 null 则不校验） */
     File download(String url, String[] alts, File done, long size, String sha) throws IOException {

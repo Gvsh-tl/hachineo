@@ -38,9 +38,9 @@ export function followSysTz(now) {
   });
 }
 
-const FILE = path.join(CFG.home, "ccapp-sched.json");
-const RUNS_FILE = path.join(CFG.home, "ccapp-sched-runs.json");
-const NEXT_FILE = path.join(CFG.home, "ccapp-sched-next");
+const FILE = path.join(CFG.stateDir, "ccapp-sched.json");
+const RUNS_FILE = path.join(CFG.stateDir, "ccapp-sched-runs.json");
+const NEXT_FILE = path.join(CFG.stateDir, "ccapp-sched-next");
 
 export const DB = loadState(FILE, { shape: schedShape, fallback: schedDefault }).data;
 // 运行记录也按形状过一遍：数组里混进 null 时 tick 里的 byId(RUNLOG[i].taskId) 会抛

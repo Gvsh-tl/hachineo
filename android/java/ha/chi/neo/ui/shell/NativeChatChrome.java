@@ -45,6 +45,7 @@ public final class NativeChatChrome {
 
     private final LinearLayout topBar;
     private final TopbarChromeDrawable topbarDrawable;
+    private final EngineSwitchPill engineSwitchPill;
     private final ChatTopbarMenu topbarMenu;
     private final ChatTopbarMenu.JumpBottomHelper jumpBottom;
     private final ChatTopbarMenu.BannerHelper banner;
@@ -123,6 +124,9 @@ public final class NativeChatChrome {
         subtitleView = makeHeaderLine(theme.uiSp(11.5f));
         subtitleView.setTypeface(theme.uiTypeface);
         subRow.addView(subtitleView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, singleLineHeightPx(subtitleView)));
+
+        engineSwitchPill = new EngineSwitchPill(act, theme);
+        topBar.addView(engineSwitchPill.view(), engineSwitchPill.layoutParams());
 
         topbarMenu = new ChatTopbarMenu(
             act, theme, topBar, onNewChat, onOpenThemePicker, onOpenContextUsage, onOpenSessionInfo, onReload);
@@ -371,16 +375,10 @@ public final class NativeChatChrome {
         lastChromeState = null;
     }
 
-    void configureWelcome(Runnable onSetup, Consumer<String> onUrl, Runnable onOpenCommunity) {
-        if (welcomeHelper != null) welcomeHelper.configure(onSetup, onUrl, onOpenCommunity);
-    }
-    void onRunLifecycleEnded(String kind, boolean aborted, String runId) {
-        if (welcomeHelper != null) welcomeHelper.onRunLifecycleEnded(kind, aborted, runId, hasPendingPerm);
-    }
+    void configureWelcome(Runnable onSetup, Consumer<String> onUrl, Runnable onOpenCommunity) { if (welcomeHelper != null) welcomeHelper.configure(onSetup, onUrl, onOpenCommunity); }
+    void onRunLifecycleEnded(String kind, boolean aborted, String runId) { if (welcomeHelper != null) welcomeHelper.onRunLifecycleEnded(kind, aborted, runId, hasPendingPerm); }
 
-    void refreshWelcomeAndNotices() {
-        if (welcomeHelper != null) welcomeHelper.refreshAsync();
-    }
+    void refreshWelcomeAndNotices() { if (welcomeHelper != null) welcomeHelper.refreshAsync(); }
     void refreshWelcomeModelStatus() { if (welcomeHelper != null) welcomeHelper.refreshModelStatusAsync(false); }
 
     private void applyBannerMode(ChatState s) {
@@ -405,13 +403,8 @@ public final class NativeChatChrome {
     LinearLayout selectionBar() { return selectionBar; }
     void setWelcomeImeTranslationY(float ty) { if (welcomeHelper != null) welcomeHelper.setImeTranslationY(ty); }
 
-    public static boolean shouldSyncChatSubtitle(String pageOverrideId, boolean hasChromeState) {
-        return hasChromeState && (pageOverrideId == null || pageOverrideId.isEmpty());
-    }
-    void refreshContextBar(ChatState s) {
-        if (destroyed || s == null || !pageOverrideId.isEmpty()) return;
-        contextBarView.render(s.contextUsage(), theme, s.liveStreaming());
-    }
+    public static boolean shouldSyncChatSubtitle(String pageOverrideId, boolean hasChromeState) { return hasChromeState && (pageOverrideId == null || pageOverrideId.isEmpty()); }
+    void refreshContextBar(ChatState s) { if (!destroyed && s != null && pageOverrideId.isEmpty()) contextBarView.render(s.contextUsage(), theme, s.liveStreaming()); }
     void applyChromeTheme(NativeTheme nextTheme) {
         this.theme = nextTheme;
         applyTopbarBackground();
@@ -430,6 +423,7 @@ public final class NativeChatChrome {
         else { lastSubColor = !pageOverrideId.isEmpty() ? theme.fgMuted : theme.fgSub; subtitleView.setTextColor(lastSubColor); }
 
         syncMenuBtnVisual();
+        engineSwitchPill.applyTheme(nextTheme);
         topbarMenu.applyTheme(nextTheme);
         jumpBottom.applyTheme(nextTheme);
 

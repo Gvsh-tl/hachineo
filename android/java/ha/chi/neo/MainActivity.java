@@ -213,6 +213,7 @@ public class MainActivity extends Activity {
             return;
         }
         Tr.init(this);
+        DualEngineState.init(this);
         if (retained) PrivateBackup.retainedWarning(this);
         // 安装页、对话框按界面里选的外观（浅 / 深 / 跟随系统）上色，别再"界面浅色、启动页深色"
         setTheme(uiDark() ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
@@ -468,7 +469,6 @@ public class MainActivity extends Activity {
         // 在后台从常驻通知点了「停止」、界面还活着：回来时把网关服务拉起来（审查 #105 06-007）
         if (bootGate.isBooted() && !GatewayService.serviceUp()) GatewayService.start(this);
         syncAllFilesAccess();
-        CodexAnonStats.maybePingAsync(this);
         if (p0Shell != null) p0Shell.onHostResume();
         Consent.runNext(this);   // 上次排着的锁屏签名（界面当时正在关、没问成）
         if (visible && p0Shell != null) {
@@ -494,7 +494,7 @@ public class MainActivity extends Activity {
         if (grantedNow || (wasPending && now)) {
             if (env != null) env.shared();
             if (!bootGate.isBooted()) return;
-            if (env != null && new File(env.home, ".run-active").exists()) { pendingAllFilesGrant = true; return; }
+            if (env != null && env.hasActiveRun()) { pendingAllFilesGrant = true; return; }
             NativeHostBridge.markGatewayRestarting(); GatewayService.restart(this);
         }
     }

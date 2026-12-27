@@ -36,7 +36,7 @@ final class CodexFirstRunHelper {
     private CodexFirstRunHelper() {}
 
     static boolean isCodexEngine() {
-        return isCodexEngine(AppConfig.APP_ENGINE);
+        return DualEngineState.isCodexActive();
     }
 
     static boolean isCodexEngine(String engine) {

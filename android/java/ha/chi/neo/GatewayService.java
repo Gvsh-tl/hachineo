@@ -73,6 +73,7 @@ public class GatewayService extends Service {
     // 守护线程里赋值、界面线程（划掉 / 停止 / 更新工具包）里读：不 volatile 时那边可能拿到 null，
     // 该杀的网关没杀，留下一个占着端口的孤儿（0.6.9 审计 13-06）
     private volatile Process proc;
+    private GatewayCodexCompanion codexCompanion;
     /** 这次网关起于何时：刚起来的那几秒还答不了身份证明，alive() 据此给宽限 */
     private volatile long spawnedAt;
     /** 自己拉起的网关连续证明不了自己的起点：0 = 上一次探活过了。只由守护线程读写 */
@@ -116,18 +117,21 @@ public class GatewayService extends Service {
     private static volatile int managedGatewayPid;
     private static volatile long managedGatewayStart;
 
-    /** pid 是否是本服务当前管理的网关进程（直属 live proc，或同进程服务重建后在内存登记的网关 PID） */
+    /** pid 是否是本服务当前管理的网关进程（同时放行 AGY 与 Codex 双网关进程，供 Priv 套接字鉴权） */
     static boolean isGatewayPid(int pid) {
         if (pid <= 0 || pid == android.os.Process.myPid()) return false;
         GatewayService s = self;
         if (s == null || s.paused) return false;
-        Process p = s.proc;
+        if (matchesManagedProcess(pid, s.proc, managedGatewayPid, managedGatewayStart)) return true;
+        return GatewayCodexCompanion.isManagedPid(pid, s.codexCompanion);
+    }
+
+    private static boolean matchesManagedProcess(int pid, Process p, int mpid, long mst) {
         if (p != null) {
             return p.isAlive() && processPid(p) == pid;
         }
-        int mpid = managedGatewayPid;
         if (mpid <= 0 || mpid != pid || !alivePid(pid)) return false;
-        long mst = managedGatewayStart, curSt = procStartTime(pid);
+        long curSt = procStartTime(pid);
         return mst <= 0 || curSt <= 0 || curSt == mst;
     }
 
@@ -184,6 +188,7 @@ public class GatewayService extends Service {
             }
         }
         Tr.init(this);
+        DualEngineState.init(this);
         if (retained) PrivateBackup.retainedWarning(this);
         env = new Env(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -251,7 +256,7 @@ public class GatewayService extends Service {
                             if (gap > 15_000) {
                                 Log.w(TAG, "被冻结了约 " + gap / 1000 + " 秒");
                                 // 空闲时被冻无害，只记跑任务时的那种（标记文件由网关在任务开始/结束时增删）
-                                if (!new File(env.home, ".run-active").exists()) continue;
+                                if (!env.hasActiveRun()) continue;
                                 sp.edit().putLong("frozenAt", System.currentTimeMillis()).putLong("frozenMs", gap)
                                     .putInt("frozenCount", sp.getInt("frozenCount", 0) + 1).apply();
                             }
@@ -307,6 +312,10 @@ public class GatewayService extends Service {
                 supervisor = new Thread(this::supervise, "gateway-supervisor");
                 supervisor.start();
             }
+        if (DualEngineState.isDualEnabled()) {
+            if (codexCompanion == null) codexCompanion = new GatewayCodexCompanion(codexHost());
+            codexCompanion.startIfNeeded();
+        }
         }
         // 开机重新激活 Shizuku 也只认自己的开机广播带来的口令（11-01 独立审查低-6）
         if (i != null && ACTION_BOOT.equals(i.getAction()) && mine) ShizukuSetup.get(this).reactivateAsync(true);
@@ -339,8 +348,8 @@ public class GatewayService extends Service {
         super.onTaskRemoved(root);
     }
 
-    /** 有一轮在跑（标记文件由网关在一轮开始 / 全部结束时增删；网关被杀时会留下，正好算「跑到一半」） */
-    private boolean busy() { return new File(env.home, ".run-active").exists(); }
+    /** 有一轮在跑（任一引擎存在 .run-active 标记文件即视为活跃） */
+    private boolean busy() { return env.hasActiveRun(); }
 
     /** 主线程停机入口（ACTION_STOP / 粘性重建无任务）：异步杀网关，收尾照旧在杀完之后复核。
      *  以前在 onStartCommand 里同步 killGateway（最多等 5 秒）再复核 startSeq；改成异步后不能把复核也省掉，
@@ -445,13 +454,13 @@ public class GatewayService extends Service {
                     if (!env.devkitReady()) { update(Tr.t("工具链未安装")); sleep(3000); continue; }
                     // 走到这里的是接手的网关（不是本服务拉起的，拉起的在下面 waitFor 里，一退出就作废核身份缓存）：
                     // 2 秒看一次，缩短它挂掉到发现端口换了人之间的空档（审查 10-30 第九份 中5）
-                    if (alive()) { gwBlocked = null; update(Tr.t("运行中 · 127.0.0.1:") + Env.port()); sleep(2000); continue; }
+                    if (alive()) { gwBlocked = null; update(runningStatusText()); sleep(2000); continue; }
                     int sq = squatted();
                     if (shouldClearBlockedOnAdopt(sq)) gwBlocked = null;
                     if (sq == SQUAT_ADOPTED || sq == SQUAT_WAIT) { sleep(500); continue; }   // 真网关起来了 / 残留网关在安装：回循环顶部让 alive() 再判断，别抢端口、别杀它
                     if (sq == SQUAT_HIJACKED) {
-                        update(Tr.f("端口 {0} 被别的应用占着，网关起不来。重启手机，或卸载最近装的可疑应用", Env.port()));
-                        Env.resetBoot();
+                        update(Tr.f("端口 {0} 被别的应用占着，网关起不来。重启手机，或卸载最近装的可疑应用", primaryCh().port));
+                        primaryCh().resetBoot();
                         Runnable cb = onSquat;
                         if (cb != null) cb.run();
                         sleep(10000); continue;      // 照旧每 10 秒再看一次，占用的走了就起网关
@@ -459,13 +468,13 @@ public class GatewayService extends Service {
                     long t0 = android.os.SystemClock.elapsedRealtime();
                     try {
                         spawnGateway();
-                        update(Tr.t("运行中 · 127.0.0.1:") + Env.port());
+                        update(runningStatusText());
                         // 有界等待 + 身份检查交替：以前这里是无界 waitFor()，自己拉起的网关活着但卡死 / 失联时
                         // 永远走不到循环顶部的 alive()，只能等它自己退出（BUG-A01）
                         int rc = waitGatewayExit();
                         managedGatewayPid = 0; managedGatewayStart = 0;
                         if (stopping) break;
-                        Env.resetBoot();             // 网关没了：上一次核身份的缓存作废，别在 3 秒内把签名请求交给接手端口的人
+                        primaryCh().resetBoot();             // 网关没了：上一次核身份的缓存作废，别在 3 秒内把签名请求交给接手端口的人
                         if (paused || restartRequested) { restartRequested = false; backoff = 1000; continue; }    // 主动暂停或平滑重启：不算崩溃，不走退避
                         why = exitWhy(rc);
                         Log.w(TAG, "网关退出 rc=" + rc + (why != null ? "：" + why : ""));
@@ -544,7 +553,7 @@ public class GatewayService extends Service {
         boolean own = gwErr == null;
         File node = own ? gw.node() : env.bin("node");
         java.util.Map<String, String> m = new java.util.HashMap<>(System.getenv());
-        env.apply(m);
+        env.applyForEngine(m, primaryEngine());
         // NODE_OPTIONS / OPENSSL_* / NODE_EXTRA_CA_CERTS 网关自身禁用，经引导转给它拉的子 node
         for (String[] kv : new String[][]{
             {"NODE_OPTIONS", "CCAPP_NODE_OPTIONS"}, {"OPENSSL_CONF", "CCAPP_CHILD_OPENSSL_CONF"},
@@ -588,10 +597,10 @@ public class GatewayService extends Service {
         if (gout.length() > (8L << 20)) { File old = new File(env.home, "gateway.out.1"); old.delete(); gout.renameTo(old); }
         goutFrom = gout.length();
         // 先换上新的再起：网关读到 stdin 之前答不了话，核身份不会拿旧的去比
-        Env.spawnKey = ks.toString();
-        Env.resetBoot();
+        Env.setSpawnKey(primaryEngine(), ks.toString());
+        primaryCh().resetBoot();
         checkSpawn(myGen);                   // 起进程前最后一眼（BUG-A03）
-        ProcessBuilder pb = new ProcessBuilder(env.cmd(node.getPath(), "--openssl-config=/dev/null", "--input-type=module", "-e", boot, env.app.getPath(), String.valueOf(Env.port())));
+        ProcessBuilder pb = new ProcessBuilder(env.cmd(node.getPath(), "--openssl-config=/dev/null", "--input-type=module", "-e", boot, env.app.getPath(), String.valueOf(primaryCh().port)));
         pb.environment().clear(); pb.environment().putAll(m);
         pb.redirectInput(ProcessBuilder.Redirect.PIPE); pb.directory(env.app); pb.redirectErrorStream(true);
         pb.redirectOutput(ProcessBuilder.Redirect.appendTo(gout));
@@ -622,24 +631,57 @@ public class GatewayService extends Service {
         catch (java.io.IOException e) { Log.w(TAG, "启动随机数没交过去：" + e.getMessage()); }
     }
 
+    private String primaryEngine() { return DualEngineState.isDualEnabled() ? DualEngineState.ENGINE_AGY : AppConfig.APP_ENGINE; }
+    private GatewayChannel primaryCh() { return Env.channelFor(primaryEngine()); }
+
+    private String runningStatusText() {
+        if (DualEngineState.isDualEnabled() && codexCompanion != null && codexCompanion.isAlive()) {
+            return Tr.t("双引擎运行中 · AGY:") + AppConfig.PORT + " · Codex:" + AppConfig.CODEX_PORT;
+        }
+        return Tr.t("运行中 · 127.0.0.1:") + primaryCh().port;
+    }
+
+    private GatewayCodexCompanion.Host codexHost() {
+        return new GatewayCodexCompanion.Host() {
+            public Context context() { return GatewayService.this; }
+            public Object lifeLock() { return life; }
+            public long lifeGen() { return lifeGen; }
+            public boolean isStopping() { return stopping; }
+            public boolean isPaused() { return paused; }
+            public boolean isRestartRequested() { return restartRequested; }
+            public boolean isPrimaryAlive() { Process p = proc; return p != null && p.isAlive(); }
+            public boolean isDevkitReady() { return env != null && env.devkitReady(); }
+            public void onStatusChanged() { if (!stopping && !paused) update(runningStatusText()); }
+        };
+    }
+
     private void killGateway() {
-        Process p;
-        synchronized (life) { p = proc; proc = null; }
+        Process p, cp;
+        synchronized (life) {
+            p = proc; proc = null;
+            cp = codexCompanion == null ? null : codexCompanion.detachForKillLocked();
+        }
         managedGatewayPid = 0; managedGatewayStart = 0;
+        if (cp != null) terminate(cp);
         if (p != null) terminate(p); GatewayWaitLoop.awaitMigrationExit(5000L);
     }
 
-    /** 原子取出 proc 并在后台等待收尾：主线程只发 SIGTERM，绝不 waitFor(5s) 卡死主线程触发 ANR。
-     *  after 在进程真正退出（或 5 秒后强杀）之后执行，用来把「等网关收尾再决定要不要停机」的逻辑搬到后台。 */
+    /** 原子取出 proc 与 codexProc 并在后台等待收尾：主线程只发 SIGTERM，绝不 waitFor(5s) 卡死主线程触发 ANR。 */
     private void killGatewayAsync() { killGatewayAsync(null); }
     private void killGatewayAsync(Runnable after) {
-        final Process p;
-        synchronized (life) { p = proc; proc = null; }
+        final Process p, cp;
+        synchronized (life) {
+            p = proc; proc = null;
+            cp = codexCompanion == null ? null : codexCompanion.detachForKillLocked();
+        }
         managedGatewayPid = 0; managedGatewayStart = 0;
-        if (p == null && !migratingDevkit) { if (after != null) after.run(); return; }
+        if (p == null && cp == null && !migratingDevkit) { if (after != null) after.run(); return; }
         if (p != null) p.destroy();
+        if (cp != null) cp.destroy();
         Thread t = new Thread(() -> {
-            if (p != null) try { if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException ignored) {} GatewayWaitLoop.awaitMigrationExit(5000L);
+            if (p != null) try { if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException ignored) {}
+            if (cp != null) try { if (!cp.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) cp.destroyForcibly(); } catch (InterruptedException ignored) {}
+            GatewayWaitLoop.awaitMigrationExit(5000L);
             if (after != null) try { after.run(); } catch (Throwable ignored) {}
         }, "gateway-reap");
         t.setDaemon(true);
@@ -732,7 +774,7 @@ public class GatewayService extends Service {
             if (p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) return p.exitValue();
             if (stopping || paused) { killGateway(); continue; }   // 停止 / 停住：销毁后下一拍就退出了
             long now = android.os.SystemClock.elapsedRealtime();
-            if (Env.proveGateway()) { unprovenSince = 0; continue; }
+            if (primaryCh().proveGateway(false)) { unprovenSince = 0; continue; }
             if (installingGrace()) { unprovenSince = 0; continue; }   // 组件安装合法占着事件循环：探活失败不算数
             int d = aliveDecision(false, now, spawnedAt, unprovenSince);
             if (d == ALIVE_KEEP) continue;                         // 刚起的网关还没监听好 / 连续失联还不够久
@@ -750,7 +792,7 @@ public class GatewayService extends Service {
         if (p != null && p.isAlive()) {
             // 自己拉起的进程还活着：也要有证明。刚起的几秒网关还没监听好，给一段宽限；
             // 过了宽限还证明不了自己（卡死、端口被别人接了）就结束它重起 —— 以前根本不看证明结果（0.6.9 审计 13-02）
-            if (Env.proveGateway()) { aliveUnprovenSince = 0; gwBlocked = null; return true; }
+            if (primaryCh().proveGateway(false)) { aliveUnprovenSince = 0; gwBlocked = null; return true; }
             if (installingGrace()) { aliveUnprovenSince = 0; return true; }   // 组件安装合法占着事件循环：探活失败不算数
             long now = android.os.SystemClock.elapsedRealtime();
             // 一次探活失败不算数：组件安装等重活会把事件循环占住一会儿，探活 1.5 秒超时很正常。
@@ -767,16 +809,17 @@ public class GatewayService extends Service {
         // 认不出来的只能请它退出重起，不能把令牌交给一个证明不了身份的进程（0.6.9 审计 13-02）。
         // 正在安装的残留网关（服务重建、proc==null、端口还被它占着）先别判死；自己拉起的进程死了
         // （proc 非 null 但 isAlive 为假）绝不宽限——心跳文件可能还是新的，但网关已经不在了（复核 R2-P1-3）
-        if (proc == null && Env.portBusy() && installingGrace()) return true;
-        if (Env.proveGateway()) { gwBlocked = null; return true; }
+        if (proc == null && primaryCh().portBusy() && installingGrace()) return true;
+        if (primaryCh().proveGateway(false)) { gwBlocked = null; return true; }
         return false;
     }
 
-    /** /proc/<pid>/cmdline（\0 分隔）是不是本应用的网关：现在经引导起（node --input-type=module -e <boot.mjs> <files/app> <端口>），
-     *  升级前留下的旧网关是 node <files/app>/server.mjs <端口> */
+    /** /proc/<pid>/cmdline（\0 分隔）是不是本应用的网关（兼容主端口与双引擎 Codex 端口） */
     static boolean isGatewayCmd(String cmd, String app) {
         if (cmd.contains(app + "/server.mjs")) return true;
-        return cmd.contains("\0--input-type=module\0-e\0") && cmd.endsWith("\0" + app + "\0" + Env.port() + "\0");
+        if (!cmd.contains("\0--input-type=module\0-e\0")) return false;
+        return cmd.endsWith("\0" + app + "\0" + AppConfig.PORT + "\0")
+            || (DualEngineState.isDualEnabled() && cmd.endsWith("\0" + app + "\0" + AppConfig.CODEX_PORT + "\0"));
     }
 
     /** 提取子进程 PID（兼容 API 26-36，不依赖 Java 9 Process.pid()） */
@@ -820,7 +863,8 @@ public class GatewayService extends Service {
      *  前提是 Env.portBusy() 把 127.0.0.1 和 127.0.0.2 都算上（199-1-03 的 Env 半，j1 车道改）；
      *  只探 127.0.0.2 的话，127.0.0.1 被占时这里看不出来，网关会起不来又反复重启 */
     private int squatted() {
-        if (!Env.portBusy()) return SQUAT_NO;
+        GatewayChannel ch = primaryCh();
+        if (!ch.portBusy()) return SQUAT_NO;
         int me = android.os.Process.myUid(), killed = 0;
         File[] ps = new File("/proc").listFiles();
         java.util.Map<Integer, Long> gwStart = new java.util.LinkedHashMap<>();
@@ -906,7 +950,7 @@ public class GatewayService extends Service {
                 long st = procStartTime(pid);
                 String cmd = new String(java.nio.file.Files.readAllBytes(new File(d, "cmdline").toPath()), java.nio.charset.StandardCharsets.UTF_8);
                 if (isInstallerCmd(cmd)) { Log.w(TAG, "端口被占、网关不在：pid=" + name + " 是安装子进程，不碰"); continue; }
-                if (portSockets == null) portSockets = listenSocketInodes(Env.port());
+                if (portSockets == null) portSockets = listenSocketInodes(ch.port);
                 if (!squattableLeftover(true, pidHoldsSocket(pid, portSockets), cmd)) {
                     Log.w(TAG, "端口被占、网关不在：pid=" + name + " 带网关标记但不占网关端口（安装子进程/残留子进程），不碰");
                     continue;
@@ -920,10 +964,10 @@ public class GatewayService extends Service {
         // 自己刚杀掉的网关可能要几秒才退干净（要收尾、杀 claude 子树）：多等一会儿，
         // 别在它还没放手时就下结论说「被别的应用占着」
         if (killed > 0) {
-            for (int i = 0; i < 30; i++) { sleep(100); if (!Env.portBusy()) return SQUAT_NO; }
+            for (int i = 0; i < 30; i++) { sleep(100); if (!ch.portBusy()) return SQUAT_NO; }
         }
-        if (Env.proveGateway(true)) return SQUAT_ADOPTED;  // 这期间已经有能证明自己的网关了：交给上面接管（不吃 3 秒缓存）
-        Log.e(TAG, "端口 " + Env.port() + " 被别的应用占着（证明不了自己是网关）");
+        if (ch.proveGateway(true)) return SQUAT_ADOPTED;  // 这期间已经有能证明自己的网关了：交给上面接管（不吃 3 秒缓存）
+        Log.e(TAG, "端口 " + ch.port + " 被别的应用占着（证明不了自己是网关）");
         return SQUAT_HIJACKED;
     }
 

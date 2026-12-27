@@ -22,6 +22,7 @@ set -e
 FLAVOR=${FLAVOR:-main}
 if [ -z "${ENGINE:-}" ] && [ -n "${APP_ENGINE:-}" ]; then ENGINE="$APP_ENGINE"; fi
 ENGINE=${ENGINE:-agy}
+DUAL_ENGINE=${DUAL_ENGINE:-1}
 WITH_DEV_BRIDGE=${WITH_DEV_BRIDGE:-0}
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -72,18 +73,22 @@ case "$ENGINE" in
     APP_PORT=9893
     APP_LABEL="HachiNeo"
     APP_ENGINE="agy"
+    DUAL_ENGINE_BOOL="true"
     ;;
   codex)
     APP_PKG="ha.chi.codnexture"
     APP_PORT=9894
     APP_LABEL="Codnexture"
     APP_ENGINE="codex"
+    DUAL_ENGINE=0
+    DUAL_ENGINE_BOOL="false"
     ;;
   *)
     echo "✗ 未知引擎变体：ENGINE=$ENGINE（仅支持 agy | codex）" >&2
     exit 1
     ;;
 esac
+if [ "$DUAL_ENGINE" = "0" ] || [ "$DUAL_ENGINE" = "false" ]; then DUAL_ENGINE_BOOL="false"; fi
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SRC=${SRC:-$ROOT/gateway}
@@ -161,8 +166,8 @@ node "$ROOT/scripts/extract-native-fonts.mjs" "$SRC/web/fonts" "$A/assets/native
 [ -f "$A/assets/native-fonts/hei-400.otf" ] && [ -f "$A/assets/native-fonts/song-400.otf" ] && [ -f "$A/assets/native-fonts/ccmono.ttf" ] || { echo "✗ 缺少解码后的原生字体"; exit 1; }
 cp "$A/assets/scripts/"* "$A/assets/app/scripts/"
 cp "$A/assets/bin/"* "$A/assets/app/bin/"
-if [ "$APP_ENGINE" = "agy" ]; then
-  # HachiNeo (ENGINE=agy) 严格剥离 Codex / Codnexture 明文源码与安装脚本，绝不随公开包分发
+if [ "$APP_ENGINE" = "agy" ] && [ "$DUAL_ENGINE_BOOL" != "true" ]; then
+  # 单引擎 AGY 构建才剥离 Codex 文件；双引擎默认同时打入 AGY 与 Codex 全部网关模块与安装脚本
   rm -f "$A/assets/app/gw/"codex-*.mjs \
         "$A/assets/app/gw/engine-codex"*.mjs \
         "$A/assets/app/gw/install-codex"*.mjs \
@@ -206,13 +211,16 @@ cp "$ROOT/third_party/androidx/LICENSE" "$A/assets/app/licenses/AndroidX-LICENSE
 cp "$ROOT/third_party/glibc/COPYING.LIB" "$A/assets/app/licenses/glibc-COPYING.LIB"; cp "$ROOT/third_party/glibc/README.md" "$A/assets/app/licenses/glibc-README.md"
 # 7-Zip 以 libcc7zz.so 进了 lib/：LGPL 与 unRAR 许可原文、取源码的途径随包带上
 for f in License.txt copying.txt unRarLicense.txt README.md; do cp "$ROOT/third_party/7zip/$f" "$A/assets/app/licenses/7zip-$f"; done
-# Codnexture (ENGINE=codex) 随包带上 OpenAI Codex (Apache-2.0) 许可、NOTICE、§4(b) 变更声明与第三方 Crate 清单（严格 fail-closed）
-if [ "$APP_ENGINE" = "codex" ]; then
-  [ -d "$ROOT/third_party/codex" ] || { echo "✗ 缺少 third_party/codex 目录，无法打包 Codnexture 必需的 Apache-2.0 许可声明"; exit 1; }
-  for f in LICENSE NOTICE MODIFICATIONS.txt THIRD_PARTY_LICENSES.txt; do
-    [ -s "$ROOT/third_party/codex/$f" ] || { echo "✗ 缺少或为空的 third_party/codex/$f（Codnexture 合规必需文件）"; exit 1; }
-    cp "$ROOT/third_party/codex/$f" "$A/assets/app/licenses/codex-$f"
-  done
+# Codnexture 或双引擎构建随包带上 OpenAI Codex (Apache-2.0) 许可、NOTICE、§4(b) 变更声明与第三方 Crate 清单
+if [ "$APP_ENGINE" = "codex" ] || [ "$DUAL_ENGINE_BOOL" = "true" ]; then
+  if [ -d "$ROOT/third_party/codex" ]; then
+    for f in LICENSE NOTICE MODIFICATIONS.txt THIRD_PARTY_LICENSES.txt; do
+      [ -s "$ROOT/third_party/codex/$f" ] && cp "$ROOT/third_party/codex/$f" "$A/assets/app/licenses/codex-$f"
+    done
+  elif [ "$APP_ENGINE" = "codex" ]; then
+    echo "✗ 缺少 third_party/codex 目录，无法打包 Codnexture 必需的 Apache-2.0 许可声明"
+    exit 1
+  fi
 fi
 # 工具包下载地址（Release 目录，按序尝试）。测试时可用 DEVKIT_BASES="http://… https://…" 覆盖
 if [ -n "$DEVKIT_BASES" ]; then echo "$DEVKIT_BASES" | tr " " "\n" > "$A/assets/devkit-sources.txt"
@@ -337,7 +345,12 @@ echo "$TAG" > "$A/assets/app/TAG"
 echo "  tag $TAG"
 # 逐文件清单（sha256 + 相对路径）：启动时应用按它核对 files/app，被改过、多出来的就从安装包还原（防项目钩子 / MCP 之类偷偷改网关）
 node -e 'const fs=require("fs"),p=require("path"),c=require("crypto"),R=process.argv[1],o=[];const w=(d)=>{for(const e of fs.readdirSync(p.join(R,d),{withFileTypes:true})){const r=d?d+"/"+e.name:e.name;if(e.name.startsWith("."))continue;if(e.isDirectory())w(r);else if(r!=="FILES")o.push(c.createHash("sha256").update(fs.readFileSync(p.join(R,r))).digest("hex")+" "+r)}};w("");o.sort((a,b)=>a.slice(65)<b.slice(65)?-1:1);fs.writeFileSync(p.join(R,"FILES"),o.join("\n")+"\n")' "$A/assets/app" || exit 1
-if [ "$APP_ENGINE" = "agy" ]; then
+if [ "$DUAL_ENGINE_BOOL" = "true" ]; then
+  [ -f "$A/assets/app/gw/engine-agy-adapter.mjs" ] && [ -f "$A/assets/app/gw/engine-codex-adapter.mjs" ] || {
+    echo "✗ 双引擎包缺少 AGY 或 Codex 适配器模块" >&2
+    exit 1
+  }
+elif [ "$APP_ENGINE" = "agy" ]; then
   _codex_leak=$(find "$A/assets/app" -maxdepth 3 \( -name 'codex-*' -o -name 'engine-codex*' -o -name 'install-codex*' -o -name 'codex' -o -name '*betagate*' -o -name '*beta-gate*' \) 2>/dev/null || true)
   [ -z "$_codex_leak" ] || { echo "✗ 安全红线：ENGINE=agy 包内残余 Codex/BetaGate 文件：$_codex_leak" >&2; exit 1; }
 elif [ "$APP_ENGINE" = "codex" ]; then
@@ -428,6 +441,8 @@ public final class AppConfig {
     public static final String APP_PKG = "$APP_PKG";
     public static final String MAIN_PKG = "ha.chi.neo";
     public static final int PORT = $APP_PORT;
+    public static final int CODEX_PORT = 9894;
+    public static final boolean DUAL_ENGINE = $DUAL_ENGINE_BOOL;
     public static final boolean BRIDGE_ONLY = $BRIDGE_ONLY;
     public static final boolean WITH_DEV_BRIDGE = $WITH_DEV_BRIDGE_BOOL;
     public static final String APP_LABEL = "$APP_LABEL";

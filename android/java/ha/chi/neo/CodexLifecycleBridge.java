@@ -97,7 +97,7 @@ final class CodexLifecycleBridge {
     }
 
     static void notifyTrimMemory(Context ctx, int level) {
-        if (!EngineMeta.currentIsCodex() || !shouldTriggerTrim(level)) return;
+        if ((!EngineMeta.currentIsCodex() && !DualEngineState.isDualEnabled()) || !shouldTriggerTrim(level)) return;
         long now = monotonicMs();
         synchronized (LOCK) {
             if (!shouldDispatchTrim(lastTrimMonoMs, lastTrimLevel, now, level, TRIM_COOLDOWN_MS)) return;
@@ -105,27 +105,27 @@ final class CodexLifecycleBridge {
             lastTrimLevel = level;
         }
         final byte[] payload = buildTrimMemoryBody(level).getBytes(StandardCharsets.UTF_8);
-        submitPost(() -> sendJsonPost(Env.gateway("POST", "/api/codex/trim-memory", payload), payload, true));
+        submitPost(() -> sendJsonPost(Env.gateway("POST", "/api/codex/trim-memory", payload, DualEngineState.ENGINE_CODEX), payload, true));
     }
 
     static void notifyNetworkReset(Context ctx, String reason) {
-        if (!EngineMeta.currentIsCodex()) return;
+        if (!EngineMeta.currentIsCodex() && !DualEngineState.isDualEnabled()) return;
         long now = monotonicMs();
         synchronized (LOCK) {
             if (!shouldDispatch(lastNetResetMonoMs, now, NETWORK_COOLDOWN_MS)) return;
             lastNetResetMonoMs = now;
         }
         final byte[] payload = buildNetworkResetBody(reason).getBytes(StandardCharsets.UTF_8);
-        submitPost(() -> sendJsonPost(Env.gateway("POST", "/api/codex/network-reset", payload), payload, false));
+        submitPost(() -> sendJsonPost(Env.gateway("POST", "/api/codex/network-reset", payload, DualEngineState.ENGINE_CODEX), payload, false));
     }
 
     /**
-     * 在 GatewayService 注册默认网络切换监听（仅 Codex 变体生效）：
+     * 在 GatewayService 注册默认网络切换监听（Codex 变体与双引擎构建均生效）：
      * 跳过注册时首次初始网络回调，在后续网络切换 / 断网 / 恢复时触发 network-reset；
      * 权限缺失或系统异常时降级返回 null，不阻断服务启动。
      */
     static AutoCloseable registerNetworkWatch(Context ctx) {
-        if (ctx == null || !EngineMeta.currentIsCodex()) return null;
+        if (ctx == null || (!EngineMeta.currentIsCodex() && !DualEngineState.isDualEnabled())) return null;
         final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         final ConnectivityManager cm;
         try {
