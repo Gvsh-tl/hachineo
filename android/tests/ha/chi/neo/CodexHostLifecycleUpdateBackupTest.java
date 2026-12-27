@@ -191,14 +191,12 @@ public final class CodexHostLifecycleUpdateBackupTest {
             "clearDownloadTarget wipes stale url/alt/alt2/sha/file/size");
         try {
             String updSrc = Files.readString(new File("android/java/ha/chi/neo/Updater.java").toPath(), StandardCharsets.UTF_8);
-            int caStart = updSrc.indexOf("private synchronized void checkApp(JSONArray rels)");
-            int caEnd = updSrc.indexOf("static boolean hasZipHeader", caStart);
-            String caBody = caStart > 0 && caEnd > caStart ? updSrc.substring(caStart, caEnd) : "";
-            int clearCalls = 0;
-            for (int p = 0; (p = caBody.indexOf("UpdaterCodexHelper.clearDownloadTarget(app)", p)) >= 0; p += 10) clearCalls++;
-            check(clearCalls >= 3, "Updater.checkApp clears stale download fields on !found, uptodate, and missing sha");
+            String localSrc = Files.readString(new File("android/java/ha/chi/neo/LocalApkUpdater.java").toPath(), StandardCharsets.UTF_8);
+            check(updSrc.contains("UpdaterAppFlow.checkLocalApp(this)")
+                    && localSrc.contains("UpdaterCodexHelper.clearDownloadTarget(u.app)"),
+                "Updater delegates app checks to local scanner and LocalApkUpdater clears stale download fields when uptodate");
         } catch (Exception e) {
-            check(false, "read Updater.java failed: " + e);
+            check(false, "read Updater/LocalApkUpdater failed: " + e);
         }
     }
 
@@ -269,16 +267,14 @@ public final class CodexHostLifecycleUpdateBackupTest {
 
             Files.writeString(new File(filesDir, ".gh-proxy").toPath(), "1\n", StandardCharsets.UTF_8);
             List<String> withProxy = CodexFirstRunHelper.buildCandidates(filesDir, CodexFirstRunHelper.CODEX_MANIFEST_URL);
-            check(withProxy.size() == 2
-                && CodexFirstRunHelper.CODEX_MANIFEST_URL.equals(withProxy.get(0))
-                && withProxy.get(1).startsWith("https://gh-proxy.com/github.com/chenshi723/codex-android-16k/"),
-                "with .gh-proxy manifest candidates append gh-proxy.com mirror");
+            check(withProxy.size() == 1
+                && CodexFirstRunHelper.CODEX_MANIFEST_URL.equals(withProxy.get(0)),
+                "even with legacy .gh-proxy manifest candidates stay direct-only (gh-proxy disabled)");
 
             List<String> baseProxy = CodexFirstRunHelper.buildCandidates(filesDir, CodexFirstRunHelper.CODEX_RELEASE_BASE);
-            check(baseProxy.size() == 2
-                && CodexFirstRunHelper.CODEX_RELEASE_BASE.equals(baseProxy.get(0))
-                && baseProxy.get(1).equals("https://gh-proxy.com/github.com/chenshi723/codex-android-16k/releases/latest/download"),
-                "with .gh-proxy release-base candidates append gh-proxy.com mirror");
+            check(baseProxy.size() == 1
+                && CodexFirstRunHelper.CODEX_RELEASE_BASE.equals(baseProxy.get(0)),
+                "even with legacy .gh-proxy release-base candidates stay direct-only (gh-proxy disabled)");
 
             // 16KB AArch64 binary + >= 0.177.4 passes probe & validation
             File bin = CodexFirstRunHelper.codexBinary(homeDir);
@@ -586,13 +582,12 @@ public final class CodexHostLifecycleUpdateBackupTest {
             check(uSrc.contains("private static boolean appUpdateBlocked() { return UpdaterCodexHelper.isAppSelfUpdateBlocked(AppConfig.APP_ENGINE); }")
                     && uSrc.contains("private static String appRepo() { return UpdaterCodexHelper.appUpdateRepo(AppConfig.APP_ENGINE); }"),
                 "Updater delegates app-update policy and repo selection to UpdaterCodexHelper");
-            check(uSrc.contains("if (!appBlocked) {")
-                    && uSrc.contains("UpdaterCodexHelper.fetchAppReleases(feedFor(appRepo()), appRepo(), UpdaterCodexHelper.appFeedCacheDir(env.home, AppConfig.APP_ENGINE)")
-                    && uSrc.contains("String gh = \"https://github.com/\" + appRepo() + \"/releases/download/\" + m.tag + \"/\" + name;")
+            check(uSrc.contains("UpdaterAppFlow.checkLocalApp(this)")
+                    && !uSrc.contains("UpdaterCodexHelper.fetchAppReleases(")
                     && uSrc.contains("if (it == app && appUpdateBlocked())")
-                    && uSrc.contains("if (!appUpdateBlocked() && \"available\".equals(app.state))")
+                    && uSrc.contains("if (!appUpdateBlocked() && \"ready\".equals(app.state))")
                     && uSrc.contains("void installApp() {\n        if (appUpdateBlocked()) return;"),
-                "Updater routes app updates via appUpdateBlocked()/appRepo() while keeping Devkit on REPO and Codex CLI active");
+                "Updater routes app updates to local APK scanner while keeping Devkit on REPO and Codex CLI active");
             check(uSrc.contains("static synchronized Updater peek() { return inst; }")
                     && uSrc.contains("if (appUpdateBlocked()) { app.latest = app.current; app.url = null; app.set(\"uptodate\", \"\"); }")
                     && uSrc.contains(".put(\"flavor\", appUpdateBlocked() ? \"\" : flavor())")

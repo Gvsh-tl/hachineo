@@ -346,11 +346,15 @@ public class Wave5AndroidTest {
 
         int syncPos = mainSrc.indexOf("private void syncAllFilesAccess()");
         int syncBootedGuard = mainSrc.indexOf("if (!bootGate.isBooted()) return;", syncPos);
-        int syncRunActiveGuard = mainSrc.indexOf("new File(env.home, \".run-active\").exists()", syncPos);
+        int syncRunActiveGuard = mainSrc.indexOf("env.hasActiveRun()", syncPos);
         int syncRestartCall = mainSrc.indexOf("GatewayService.restart(this);", syncPos);
-        check("MainActivity.syncAllFilesAccess 依次守卫 bootGate.isBooted 与 .run-active",
+        String envSrc = readSrc("android/java/ha/chi/neo/Env.java");
+        int hasActivePos = envSrc.indexOf("boolean hasActiveRun()");
+        int hasActiveHome = envSrc.indexOf("new File(home, \".run-active\").exists()", hasActivePos);
+        check("MainActivity.syncAllFilesAccess 依次守卫 bootGate.isBooted 与 env.hasActiveRun(.run-active)",
             syncPos > 0 && syncBootedGuard > syncPos
-                && syncRunActiveGuard > syncBootedGuard && syncRestartCall > syncRunActiveGuard);
+                && syncRunActiveGuard > syncBootedGuard && syncRestartCall > syncRunActiveGuard
+                && hasActivePos > 0 && hasActiveHome > hasActivePos);
 
         int restartPos = gwSrc.indexOf("static void restart(Context c)");
         int restartPaused = gwSrc.indexOf("if (paused) return;", restartPos);

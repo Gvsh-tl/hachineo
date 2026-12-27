@@ -73,7 +73,7 @@ public class GatewayService extends Service {
     // 守护线程里赋值、界面线程（划掉 / 停止 / 更新工具包）里读：不 volatile 时那边可能拿到 null，
     // 该杀的网关没杀，留下一个占着端口的孤儿（0.6.9 审计 13-06）
     private volatile Process proc;
-    private GatewayCodexCompanion codexCompanion;
+    private volatile GatewayCodexCompanion codexCompanion;
     /** 这次网关起于何时：刚起来的那几秒还答不了身份证明，alive() 据此给宽限 */
     private volatile long spawnedAt;
     /** 自己拉起的网关连续证明不了自己的起点：0 = 上一次探活过了。只由守护线程读写 */

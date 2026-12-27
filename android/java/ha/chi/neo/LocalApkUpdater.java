@@ -25,7 +25,8 @@ final class LocalApkUpdater {
         PackageInfo me = pm.getPackageInfo(u.ctx.getPackageName(), Apk.SIG_FLAGS);
         String mySigner = Apk.signer(me);
         long myVc = versionCode(me);
-        File[] dirs = { new File(Env.sharedDir(false), "updates"), new File(u.env.files, "updates") };
+        File sharedRoot = Env.sharedDir(!DualEngineState.isDualEnabled() && EngineMeta.currentIsCodex());
+        File[] dirs = { new File(sharedRoot, "updates"), new File(u.env.files, "updates") };
         File bestFile = null;
         PackageInfo bestInfo = null;
         long bestVc = myVc;
