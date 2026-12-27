@@ -44,14 +44,10 @@ HachiNeo 没有用户账号体系、没有后端业务服务器、没有对话�
 
 当你将消息、代码文件、截图或无障碍读取的界面文本发送给所配置的模型服务商（包括 Google 官方接口、Codnexture 中的 OpenAI / ChatGPT 官方接口，或你自行填写的任意兼容第三方接口）时，这些内容会直接发往该服务商处理并受其隐私政策约束。若使用来路不明的第三方调用端点，对方运营者完全可以看到经过的 API Key、代码与对话内容——请切勿在不可信的第三方调用上处理敏感私密数据。
 
-## 5. 双引擎隐私边界：Codnexture（`ENGINE=codex`）
+## 5. 双引擎隐私边界（单 APK 并发 AGY + Codex）
 
-本仓库同源构建 **HachiNeo**（`ha.chi.neo`，`ENGINE=agy`）与 **Codnexture**（`ha.chi.codnexture`，`ENGINE=codex`）两款应用，两者遥测边界严格区分：
+本维护分支构建单 APK 双引擎 **HachiNeo**（`ha.chi.neo`），同时托管 Antigravity（`agy`，9893）与 Codex（`codex`，9894，内置 DeepSeek Chat Completions 兼容）：
 
-- **HachiNeo（`ENGINE=agy`）保持绝对零第一方遥测**：无任何日活上报、无统计开关，也不会向任何统计服务器发起请求。
-- **Codnexture（`ENGINE=codex`）仅内置可随时关闭的零隐私匿名日活计数**（[`android/java/ha/chi/neo/CodexAnonStats.java`](android/java/ha/chi/neo/CodexAnonStats.java)），仅用于了解开源后的日活规模与版本/系统占比：
-  - **目标地址与上报字段**：向 `POST https://117.72.43.36/cnx-stats/v1/ping`（走系统默认 CA 校验 TLS，请求体不超过 512 字节）发送且**仅发送**三项：`anon_id`（应用私有目录本地生成的随机 UUID v4，不读取也不关联 IMEI、Android ID、OAID 或任何账号信息）、`app_version`（应用版本号）与 `os_api`（Android API 等级数字）。
-  - **频次与零阻塞**：按北京时间（UTC+8）每天首次启动最多发送 1 次（当日升级版本后再补记 1 次）；后台守护线程异步发出，超时 4 秒，失败静默忽略，绝不阻塞启动、对话或登录。
-  - **随时一键关闭**：可在 **设置 → 通用 → 允许发送匿名日活统计** 关闭；关闭瞬间立即清除本地保存的随机 `anon_id` 及日期/版本记录，日后若重新开启会生成全新的随机 UUID。
-  - **开源可审计服务端（[`server/codnexture-stats/server.py`](server/codnexture-stats/server.py)）**：服务端不记录也不落盘客户端 IP；仅使用当日临时随机盐对 `anon_id` 做 `HMAC-SHA256` 当日去重，过北京时间零点自动销毁旧盐值与去重表，只保留聚合计数（当日 DAU、版本分布、系统版本分布）。
-- **Codex CLI（`codex`）**：Codnexture 在本机按需下载开源的 OpenAI Codex CLI（`codex`，Apache-2.0，来源 `chenshi723/codex-android-16k` 并核验 SHA-256），推理与登录直连 OpenAI / ChatGPT 或你自行配置的端点，不经过任何维护者中转服务器。
+- **双引擎均保持绝对零第一方遥测**：已彻底移除所有匿名日活统计上报代码与统计后端，不会向任何统计服务器发起请求。
+- **彻底去云化与本地更新**：永久禁用 `gh-proxy.com` 第三方代理，默认关闭后台静默拉取公告、验证清单与外部汇率；应用本体 APK 仅扫描本地目录（`/sdcard/hachineo/updates` 与 `files/updates`）并校验与当前已装应用同证书。
+- **Codex CLI（`codex`）**：仅在用户手动触发时按需下载并核验 SHA-256，推理直连所配置的模型接口，不经过任何维护者中转服务器。

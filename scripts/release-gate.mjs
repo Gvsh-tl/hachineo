@@ -129,6 +129,7 @@ export function parseReleaseGateArgs(rawArgv = []) {
     runPrebuild,
     runCloud,
     runVerifyApks,
+    dualEngine: hasFlag("--dual-engine"),
     requireSmoke: hasFlag("--require-smoke"),
     certPrefix,
     certSha256,
@@ -203,7 +204,7 @@ export function verifyApkWithApksigner(apkPath, apksignerBin = "") {
   return { sha256: digests[0], stdout: r.stdout, bin };
 }
 
-export function checkApkIsolation({ engine = "codex", locked = false, entryNames = [], dexBuf = Buffer.alloc(0) }) {
+export function checkApkIsolation({ engine = "codex", locked = false, dualEngine = false, entryNames = [], dexBuf = Buffer.alloc(0) }) {
   const errors = [];
   const names = new Set(entryNames);
   const hasBetaDex = dexBuf.includes(Buffer.from("Lha/chi/neo/betagate/BetaGateImpl;", "ascii"));
@@ -216,6 +217,14 @@ export function checkApkIsolation({ engine = "codex", locked = false, entryNames
   }
   if (hasBetaDex || hasBetaSo || hasEncServer || !hasPlainServer) {
     errors.push(`${engine === "agy" ? "HachiNeo (agy)" : "Codnexture (codex)"} 开源隔离校验失败: betaDex=${hasBetaDex} betaSo=${hasBetaSo} encSrv=${hasEncServer} plainSrv=${hasPlainServer}`);
+  }
+  if (dualEngine && engine === "agy") {
+    const betaLeaks = [...names].filter((n) => /beta-?gate/i.test(n)).sort();
+    if (betaLeaks.length) errors.push(`HachiNeo 双引擎包存在 BetaGate 泄露资产: ${betaLeaks.slice(0, 8).join(", ")}`);
+    for (const req of ["assets/app/gw/engine-agy-adapter.mjs", "assets/app/gw/engine-codex-adapter.mjs"]) {
+      if (!names.has(req)) errors.push(`HachiNeo 双引擎包缺少必要适配模块: ${req}`);
+    }
+    return { ok: errors.length === 0, errors };
   }
   if (engine === "agy") {
     const leaks = [...names].filter((n) => AGY_FORBIDDEN_ASSET_RE.test(n)).sort();
@@ -343,6 +352,7 @@ export function verifyApkArtifact({
   key = "apk",
   engine = "codex",
   locked = false,
+  dualEngine = false,
   certSha256 = DEFAULT_CERT_SHA256_BY_ENGINE[engine],
   certPrefix = "",
   apksignerBin = "",
@@ -389,6 +399,7 @@ export function verifyApkArtifact({
   const iso = checkApkIsolation({
     engine,
     locked,
+    dualEngine,
     entryNames: [...byName.keys()],
     dexBuf: dexAll,
   });
@@ -561,7 +572,7 @@ async function main() {
   } catch (e) {
     fail(e.message);
   }
-  const { engine, runPrebuild, runCloud, runVerifyApks, requireSmoke, certPrefix, certSha256, apksignerBin, aapt2Bin, apkArgs } = opts;
+  const { engine, runPrebuild, runCloud, runVerifyApks, dualEngine, requireSmoke, certPrefix, certSha256, apksignerBin, aapt2Bin, apkArgs } = opts;
   let smokeStatus = null;
 
   if (runPrebuild) {
@@ -629,6 +640,7 @@ async function main() {
         key: spec.key,
         engine,
         locked: spec.locked,
+        dualEngine,
         certSha256,
         certPrefix: certSha256 ? "" : certPrefix,
         apksignerBin,
@@ -646,6 +658,9 @@ async function main() {
 
     if (smokeTarget) {
       await runLiveGatewaySmoke(smokeTarget.abs, smokeTarget.byName, engine);
+      if (dualEngine && engine === "agy") {
+        await runLiveGatewaySmoke(smokeTarget.abs, smokeTarget.byName, "codex");
+      }
       smokeStatus = "PASSED";
     } else if (requireSmoke) {
       fail("--require-smoke 已启用，但本次未提供可用于网关真启冒烟的无锁包");

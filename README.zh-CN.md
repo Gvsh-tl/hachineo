@@ -262,7 +262,7 @@ flowchart LR
   - 绝不申请相机（`CAMERA`）、麦克风（`RECORD_AUDIO`）、定位（`ACCESS_*_LOCATION`）、通讯录、短信、通话记录、日历（`READ_CALENDAR`）、应用使用统计（`PACKAGE_USAGE_STATS`）、通知监听（`NotificationListenerService`）或录屏投影（`MediaProjection`），详见 [docs/permissions.zh-CN.md](docs/permissions.zh-CN.md)。
   - 设备工具与无障碍默认全关；开启需经系统锁屏验证（[`android/java/ha/chi/neo/Consent.java`](android/java/ha/chi/neo/Consent.java)）与前台原生弹窗确认（[`android/java/ha/chi/neo/DeviceTools.java`](android/java/ha/chi/neo/DeviceTools.java)），默认「用时自动开」模式下闲置 10 分钟自动调用 `disableSelf()` 自关（[`android/java/ha/chi/neo/A11y.java`](android/java/ha/chi/neo/A11y.java) `scheduleIdle`）；自动抹除密码框文本（`isPassword()`），并在无障碍通道下对当前活动窗口为支付宝、云闪付、手机银行、2FA 动态口令应用、密码管理器及系统权限控制器实施**硬性拦截**（[`android/java/ha/chi/neo/A11y.java`](android/java/ha/chi/neo/A11y.java) `isProtectedPackage`），禁止读屏、截屏与模拟点击；内存态安全守卫（[`gateway/guard/cc-guard.mjs`](gateway/guard/cc-guard.mjs)）与 ACP 权限卡片（[`gateway/gw/acp.mjs`](gateway/gw/acp.mjs)）对敏感操作强制逐次确认。
   - **第三方调用提示**：发往模型接口的提示词、代码与工具输出受对应服务商隐私政策约束；来路不明的第三方调用运营者可见经过的密钥与内容，切勿在不可信的第三方调用上处理敏感私密数据。
-  - **双引擎隐私边界（Codnexture）**：HachiNeo（`ENGINE=agy`）始终保持绝对零遥测；同源构建的姐妹应用 **Codnexture**（`ENGINE=codex`，[`chenshi723/codnexture`](https://github.com/chenshi723/codnexture)）仅内置可随时关闭的零隐私匿名日活计数（仅随机本地 UUID + 版本号 + Android API 等级，每天最多 1 次，可在「设置 → 通用」一键关停并清掉本地 ID，服务端不存 IP；详见 [`CodexAnonStats.java`](android/java/ha/chi/neo/CodexAnonStats.java)、[`server/codnexture-stats/server.py`](server/codnexture-stats/server.py) 与 [PRIVACY.zh-CN.md](PRIVACY.zh-CN.md)）。
+  - **双引擎隐私边界**：本单 APK 双引擎维护版（AGY + Codex / DeepSeek 兼容）彻底移除匿名统计上报与 `gh-proxy.com` 第三方代理，默认关闭静默云端轮询并采用本地目录 APK 更新（详见 [PRIVACY.zh-CN.md](PRIVACY.zh-CN.md)）。
 
 ## 条款与合规
 
@@ -328,7 +328,6 @@ sh formal/verify.sh                                # 可选：Lean 4.36.0（7 �
 | `third_party/androidx/` | 经核验的最小 18 枚 Apache-2.0 `RecyclerView 1.4.0` 运行闭包（零 Gradle）；`third_party/` 下亦含 `shizuku/`（MIT）、`glibc/`（LGPL）、`7zip/`（LGPL）、`node-forge/`（BSD-3-Clause） |
 | `i18n/` | 网关 / D 类工具译文表（`lang-*.txt`）、生成器（`mkdict.mjs`）与检查脚本（`scan.mjs`），见 [i18n/README.md](i18n/README.md) |
 | `devkit/` | 工具链构建脚本与清单（[devkit/README.md](devkit/README.md)） |
-| `server/codnexture-stats/` | 面向 Codnexture（仅 `ENGINE=codex`）的开源零隐私匿名日活统计后端（[README](server/codnexture-stats/README.md)） |
 | `scripts/` | 构建、发版、静态门禁、契约与回归测试、成品 APK 验尸、工具包哈希绑定 |
 | `docs/engineering/` | 工程架构、性能优化与安全复盘经验沉淀（总索引见 [docs/README.md](docs/README.md)） |
 

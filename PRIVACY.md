@@ -44,14 +44,10 @@ Turning off both **Automatic updates** and **Maintainer notices** in **Settings 
 
 Prompts, workspace files, screenshots, or UI trees sent to a model provider (Google's official endpoints, OpenAI / ChatGPT endpoints in Codnexture, or any custom compatible endpoint you configure) are processed under that provider's own privacy policy. Operators of custom third-party endpoints can inspect traffic, keys, and code passing through them — never send sensitive secrets or personal data to untrusted third-party endpoints.
 
-## 5. Dual-Engine Privacy Boundary: Codnexture (`ENGINE=codex`)
+## 5. Dual-Engine Privacy Boundary (Single-APK AGY + Codex)
 
-This monorepo builds both **HachiNeo** (`ha.chi.neo`, `ENGINE=agy`) and **Codnexture** (`ha.chi.codnexture`, `ENGINE=codex`):
+This fork builds a dual-engine **HachiNeo** (`ha.chi.neo`) single APK that concurrently hosts Antigravity (`agy`, port 9893) and Codex (`codex`, port 9894, with built-in DeepSeek Chat Completions compatibility):
 
-- **HachiNeo (`ENGINE=agy`) remains strictly zero first-party telemetry**: it has no analytics ping, no telemetry toggle, and never contacts any statistics endpoint.
-- **Codnexture (`ENGINE=codex`) includes an optional, opt-out zero-privacy anonymous DAU ping** ([`android/java/ha/chi/neo/CodexAnonStats.java`](android/java/ha/chi/neo/CodexAnonStats.java)) used solely to count aggregate daily active installations and version/OS adoption:
-  - **Destination & payload**: Sends `POST https://117.72.43.36/cnx-stats/v1/ping` (TLS verified by the system trust store, max 512 bytes JSON) containing **only** `anon_id` (a local random UUID v4 generated in app private storage, never tied to IMEI, Android ID, OAID, or any user account), `app_version`, and `os_api` (Android SDK integer).
-  - **Frequency & non-blocking design**: Fires at most once per UTC+8 calendar day on app startup (or once more on the same day after an app upgrade) on a background daemon thread with a 4-second timeout; network errors are silently ignored and never block startup, chat, or login.
-  - **One-tap opt-out**: Turn off **Settings → General → Allow anonymous daily active stats** at any time. Disabling immediately deletes the local `anon_id`, date, and version records; re-enabling generates a fresh random UUID.
-  - **Open-source, zero-IP server ([`server/codnexture-stats/server.py`](server/codnexture-stats/server.py))**: Never logs or stores client IP addresses; hashes `anon_id` with an ephemeral per-day random salt (`HMAC-SHA256`) strictly for same-day deduplication and purges both the salt and the dedup table after UTC+8 midnight, retaining only aggregate daily counters.
-- **Codex CLI (`codex`)**: Codnexture downloads the open-source OpenAI Codex CLI (`codex`, Apache-2.0) on-device from `chenshi723/codex-android-16k` (SHA-256 verified) and communicates directly with OpenAI / ChatGPT or your configured custom provider — never relayed through any maintainer server.
+- **Strictly zero first-party telemetry across both engines**: all anonymous DAU ping code and statistics servers have been removed; neither engine contacts any statistics endpoint.
+- **No third-party GitHub proxy (`gh-proxy.com`) and no silent background cloud polling**: remote notices, verified-version polling, and external exchange-rate requests are disabled by default; APK self-updates scan only local directories (`/sdcard/hachineo/updates` and `files/updates`) against the installed app's own signing certificate.
+- **Codex CLI (`codex`)**: downloaded on-device only when manually triggered (SHA-256 verified) and communicates directly with OpenAI / ChatGPT or your configured custom provider — never relayed through any maintainer server.

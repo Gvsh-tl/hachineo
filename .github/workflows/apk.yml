@@ -181,7 +181,7 @@ jobs:
             HACHINEO_CERT_ARG="--cert-sha256=$got"
           done
           APKSIGNER="$BT/apksigner" AAPT2="$BT/aapt2" node scripts/release-gate.mjs \
-            --engine agy --verify-apks "$([ "$SIGNED" = release ] && echo "--cert-sha256=$EXPECT" || echo "$HACHINEO_CERT_ARG")" \
+            --engine agy --dual-engine --verify-apks "$([ "$SIGNED" = release ] && echo "--cert-sha256=$EXPECT" || echo "$HACHINEO_CERT_ARG")" \
             --apk36=dist/hachineo-36.apk --apk28=dist/hachineo.apk
           CODNEXTURE_CERT_ARG=""
           for a in dist/codnexture.apk dist/codnexture-36.apk; do
