@@ -1076,22 +1076,21 @@ test("APP_ENGINE 回落契约: ENGINE 未设时 ship.mjs / changelog.mjs / build
   });
 });
 
-// ── 7. .github/workflows/apk.yml & Issue Templates（M-23 CI 四包构建/验尸/双证书校验与双产品模板）──
-test("apk.yml 与 Issue 模板满足 M-23 全链路双产品契约", () => {
+// ── 7. .github/workflows/apk.yml & Issue Templates（双引擎单包 targetSdk 36 构建/验尸/证书校验）──
+test("apk.yml 与 Issue 模板满足双引擎单包 targetSdk 36 契约", () => {
   const yml = readRepo(".github/workflows/apk.yml");
-  assert.match(yml, /CODNEXTURE_RELEASE_KEY:\s*\$\{\{\s*secrets\.CODNEXTURE_RELEASE_KEY\s*\}\}/);
-  assert.ok(yml.includes("$RUNNER_TEMP/codnexture-key.json"));
-  assert.ok(yml.includes("CODNEXTURE_SIGNED=release"));
-  assert.ok(yml.includes("CODNEXTURE_SIGNED=test"));
-  assert.ok(yml.includes("ENGINE=codex TARGET_SDK=36 OUT_APK=dist/codnexture-36.apk sh scripts/build.sh"));
-  assert.ok(yml.includes("ENGINE=codex OUT_APK=dist/codnexture.apk sh scripts/build.sh"));
-  assert.ok(yml.includes('rm -f "$RUNNER_TEMP/key.json" "$RUNNER_TEMP/codnexture-key.json"'));
+  assert.match(yml, /RELEASE_KEY:\s*\$\{\{\s*secrets\.HACHINEO_RELEASE_KEY\s*\}\}/);
+  assert.ok(yml.includes("$RUNNER_TEMP/key.json"));
+  assert.ok(yml.includes("SIGNED=release"));
+  assert.ok(yml.includes("SIGNED=test"));
+  assert.ok(yml.includes("TARGET_SDK=36 OUT_APK=dist/hachineo-36.apk sh scripts/build.sh"));
+  assert.ok(yml.includes('rm -f "$RUNNER_TEMP/key.json" "$RUNNER_TEMP/test.jks"'));
   assert.ok(yml.includes("EXPECT=5417d75989dbd0b0563751ee69a88a3980c0ad531824bddea41bd7cadef40a90"));
-  assert.ok(yml.includes("851cb71c65975e230b315f64c3f536841009b781fc4556375a3af25f15530fe6"));
-  assert.match(yml, /for a in dist\/hachineo\.apk dist\/hachineo-36\.apk;[\s\S]*verify-apk-no-devbridge\.mjs "\$a" "\$BT\/aapt2"/);
-  assert.match(yml, /for a in dist\/codnexture\.apk dist\/codnexture-36\.apk;[\s\S]*verify-apk-no-devbridge\.mjs "\$a" "\$BT\/aapt2"/);
-  for (const apk of ["dist/hachineo.apk", "dist/hachineo-36.apk", "dist/codnexture.apk", "dist/codnexture-36.apk"]) {
-    assert.ok(yml.includes(apk), `apk.yml 应包含产物 ${apk}`);
+  assert.ok(yml.includes('verify-apk-no-devbridge.mjs "$a" "$BT/aapt2"'));
+  assert.ok(yml.includes("--engine agy --dual-engine --verify-apks"));
+  assert.ok(yml.includes("dist/hachineo-36.apk"));
+  for (const dropped of ["dist/hachineo.apk", "dist/codnexture.apk", "dist/codnexture-36.apk"]) {
+    assert.ok(!yml.includes(dropped), `apk.yml 不应再构建旧产物 ${dropped}`);
   }
 
   for (const tmpl of [".github/ISSUE_TEMPLATE/bug.yml", ".github/ISSUE_TEMPLATE/device.yml"]) {
