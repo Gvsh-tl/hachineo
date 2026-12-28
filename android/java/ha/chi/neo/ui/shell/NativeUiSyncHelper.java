@@ -36,15 +36,12 @@ final class NativeUiSyncHelper {
     }
 
     private final Activity act;
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
     private final SessionDrawerView drawer;
     private final NativeChatView chatView;
     private final Listener listener;
-    private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "native-ui-sync");
-        t.setDaemon(true);
-        return t;
-    });
+    private final Handler ui = NativeHostBridge.scopedMainHandler(engine);
+    private final ExecutorService io = Executors.newSingleThreadExecutor(NativeHostBridge.scopedThreadFactory(engine, "native-ui-sync", true));
 
     private volatile boolean destroyed;
     private volatile boolean loginMode;
@@ -83,7 +80,15 @@ final class NativeUiSyncHelper {
         String merged = UiPrefsCodec.mergeUiJsonWithAccent(UiPrefsStore.getUiJson(reqCtx), norm);
         UiPrefsStore.putString(reqCtx, "cc.ui", merged);
         Map<String, Object> payload = buildAccentUiPatch(norm);
-        ACCENT_SYNC_IO.execute(() -> DevBridgeClient.postJsonWithAutoRefresh(reqCtx, "/api/ui", payload, 8000));
+        final String callerEngine = NativeHostBridge.currentEngineScope();
+        ACCENT_SYNC_IO.execute(() -> {
+            if (NativeHostBridge.isDualEngine()) {
+                NativeHostBridge.runInEngineScope("agy", () -> DevBridgeClient.postJsonWithAutoRefresh(reqCtx, "/api/ui", payload, 8000));
+                NativeHostBridge.runInEngineScope("codex", () -> DevBridgeClient.postJsonWithAutoRefresh(reqCtx, "/api/ui", payload, 8000));
+            } else {
+                NativeHostBridge.runInEngineScopeExact(callerEngine, () -> DevBridgeClient.postJsonWithAutoRefresh(reqCtx, "/api/ui", payload, 8000));
+            }
+        });
     }
 
     private record AccountLoginSnap(boolean loginMode, Boolean loggedIn, String email) {}

@@ -12,15 +12,39 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { CFG, LIVE, PREFIX, log } from "./config.mjs";
+import { CFG, LIVE, PREFIX, currentEngineName, isDualEngineMode, log } from "./config.mjs";
 import { descendants } from "./claude.mjs";
 import { writeAtomic } from "./statefile.mjs";
 
 let KEPT = null;              // Map("pid:starttime" → 命令行)，第一次用时从盘上读
-const KEPT_FILE = () => path.join(CFG.home, "ccapp-leftover-kept.json");
+const KEPT_FILE = () => path.join(CFG.stateDir, "ccapp-leftover-kept.json");
 const bootId = () => { try { return fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim(); } catch { return ""; } };
 // 应用自己会起、会被 init 收养的（adb 服务端自己 fork 成守护进程）
 const SKIP_COMM = new Set(["adb"]);
+
+function envValue(env, key) {
+  const prefix = key + "=";
+  const hit = env.find((e) => e.startsWith(prefix));
+  return hit ? hit.slice(prefix.length) : "";
+}
+
+/** 判定进程是否明确归属于另一引擎/另一端口/另一活着的并发网关，防止双引擎模式下互相列杀或误触发票据轮换。 */
+function isForeignEngineProc(p, { selfPid = process.pid, procDir = "/proc", procs = null } = {}) {
+  const eng = envValue(p.env, "CCAPP_ENGINE").trim().toLowerCase();
+  if (eng && eng !== currentEngineName()) return true;
+  const gwPort = envValue(p.env, "CCAPP_GW_PORT").trim();
+  if (gwPort && gwPort !== String(CFG.port)) return true;
+  const gwPidStr = envValue(p.env, "CCAPP_GW_PID").trim();
+  if (procDir === "/proc" && gwPidStr && gwPidStr !== String(selfPid)) {
+    if (!LIVE) return true;
+    const gwPid = Number(gwPidStr);
+    if (isDualEngineMode() && Number.isInteger(gwPid) && gwPid > 0) {
+      const gwProc = procs ? procs.get(gwPid) : readProc(gwPid, procDir);
+      if (gwProc && gwProc.uid === p.uid && Number(gwProc.start) <= Number(p.start)) return true;
+    }
+  }
+  return false;
+}
 
 function readProc(pid, procDir = "/proc") {
   let stat, status = "", env = [], cmd = "";
@@ -90,18 +114,19 @@ export function leftoverProcs(active) {
   for (const [pid, p] of procs) {
     if (pid === process.pid || pid === process.ppid) continue;
     if (keptLine(p)) continue;
-    const rid = (p.env.find((e) => e.startsWith("CCAPP_RUN_ID=")) || "").slice(13);
+    const rid = envValue(p.env, "CCAPP_RUN_ID");
     let kind = null;
-    // HachiNeo 里只有一个网关，带编号的都算（旧版网关起的不带 CCAPP_GW_PID，环境变量也改得掉，所以不核）；
-    // 开发机上同时跑着别的网关、几份测试（端口、home 都可能一样）：测试里只认本进程起的。
-    // 开发机上的真网关（LIVE）也会把别的网关实例起的算进来——只是卡片多列几项，还要人点确认，不自动杀
+    // 双引擎并发态下按 CCAPP_ENGINE / CCAPP_GW_PORT / 活网关 CCAPP_GW_PID 排除对方引擎进程；
+    // 单网关重启后上一任本引擎留下的（无活网关托管或同引擎/同端口）仍照常识别。
     if (rid) {
+      if (isForeignEngineProc(p, { selfPid: process.pid, procDir: "/proc", procs })) continue;
       const mine = LIVE || p.env.includes("CCAPP_GW_PID=" + process.pid);
       const t0 = active.get(rid);
       const live = active.has(rid) && t0 != null && +p.start >= +t0;   // 那一轮还没起 claude 就带着它的编号：冒充的
       if (mine && !live) kind = "run";
     }
-    else if (LIVE && PREFIX && p.ppid === 1 && !SKIP_COMM.has(p.comm) && !p.env.some((e) => e.startsWith("CCAPP_"))) kind = "unknown";
+    else if (LIVE && PREFIX && p.ppid === 1 && !SKIP_COMM.has(p.comm) && !p.env.some((e) => e.startsWith("CCAPP_"))
+      && (!isDualEngineMode() || currentEngineName() === "agy")) kind = "unknown";
     if (!kind) continue;
     seen.add(pid);
     out.push({ pid, start: p.start, ppid: p.ppid, kind, cmd: p.cmd.replace(/[\x00-\x1f]/g, " ").slice(0, 200) });
@@ -154,10 +179,9 @@ export function hasAnyPriorRunProc(active, { procDir = "/proc", daemonPids = nul
     if (protectedDaemons?.has(pid)) continue;
     const p = readProc(pid, procDir);
     if (!p || (procDir === "/proc" && p.uid !== me)) continue;
-    const rid = (p.env.find((e) => e.startsWith("CCAPP_RUN_ID=")) || "").slice(13);
-    // 非 LIVE 测试态扫描真实 /proc 时，跳过同机宿主网关或其他并行测试池的进程（生产 LIVE 与假 procDir 均不做此过滤，保 CE-8 严格生效）
-    const gwPidEnv = (p.env.find((e) => e.startsWith("CCAPP_GW_PID=")) || "").slice(13);
-    if (procDir === "/proc" && !LIVE && gwPidEnv && gwPidEnv !== String(selfPid)) continue;
+    const rid = envValue(p.env, "CCAPP_RUN_ID");
+    // 跳过另一引擎/另一端口/另一活并发网关或非 LIVE 测试态宿主网关的进程，避免双引擎常驻进程导致本引擎票据每轮无谓轮换（同时保持 CE-8 假 procDir 严格生效）
+    if (isForeignEngineProc(p, { selfPid, procDir })) continue;
     const hasTicket = p.env.some((e) => e.startsWith("CCAPP_PEER_OUTBOUND_TICKET=") && e.length > 27);
     const t0 = rid ? active?.get?.(rid) : undefined;
     const isWarmDaemonSelf = Boolean(rid && active?.has?.(rid) && t0 != null && String(p.start) === String(t0) && p.ppid === selfPid);

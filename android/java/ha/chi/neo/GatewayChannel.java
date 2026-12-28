@@ -61,9 +61,7 @@ final class GatewayChannel {
     void resetBoot() {
         synchronized (bootLock) { boot = ""; bootCookie = ""; provedAt = 0; bootEpoch++; }
         synchronized (proofFlightLock) { proofFlight = null; }
-        if (engine.equals(DualEngineState.activeEngine())) {
-            NativeHostBridge.invalidateGatewayProof();
-        }
+        NativeHostBridge.invalidateGatewayProof(engine);
     }
 
     boolean witnessOk(String n, int anc, int top, String tok, String mac) {
@@ -150,8 +148,13 @@ final class GatewayChannel {
                     }
                     provedAt = android.os.SystemClock.elapsedRealtime();
                 }
-                if (cookieVal != null && engine.equals(DualEngineState.activeEngine())) {
-                    Env.invokeOnBoot(Env.onBoot, cookieVal);
+                if (cookieVal != null) {
+                    var engCb = Env.onEngineBoot;
+                    if (engCb != null) {
+                        Env.invokeOnEngineBoot(engCb, engine, cookieVal);
+                    } else if (engine.equals(DualEngineState.activeEngine())) {
+                        Env.invokeOnBoot(Env.onBoot, cookieVal);
+                    }
                 }
                 return p[0];
             } finally { c.disconnect(); }

@@ -27,6 +27,7 @@ STANDALONE_TIER1="
 ha.chi.neo.Ed25519Vectors
 ha.chi.neo.PrivRulesTest
 ha.chi.neo.KeyAttestTest
+ha.chi.neo.EngineScopeTest
 ha.chi.neo.PrivateBackupStoreTest
 ha.chi.neo.PrivateBackupStoreLockTest
 ha.chi.neo.PrivateBackupStoreMemoryTest
@@ -55,6 +56,7 @@ ha.chi.neo.ui.model.StreamRevealAdversarialTest
 ha.chi.neo.ui.model.WorkIslandModelsTest
 ha.chi.neo.ui.model.WelcomeSetupPolicyTest
 ha.chi.neo.ui.model.CodexModelsTest
+ha.chi.neo.ui.model.DualSplitLayoutPolicyTest
 ha.chi.neo.ui.model.MermaidDiagramTest
 ha.chi.neo.Verify5TrackFixesTest
 ha.chi.neo.ContextUsageCompactionTest
@@ -327,6 +329,11 @@ javac --release 17 -encoding UTF-8 -nowarn -d "$OUT" \
   "$ROOT/android/java/ha/chi/neo/KeyAttest.java" \
   "$ROOT/android/tests/ha/chi/neo/KeyAttestTest.java"
 java -Drepo.root="$ROOT" -cp "$OUT" ha.chi.neo.KeyAttestTest
+
+javac --release 17 -encoding UTF-8 -nowarn -d "$OUT" \
+  "$ROOT/android/java/ha/chi/neo/EngineScope.java" \
+  "$ROOT/android/tests/ha/chi/neo/EngineScopeTest.java"
+java -Drepo.root="$ROOT" -cp "$OUT" ha.chi.neo.EngineScopeTest
 
 javac --release 17 -encoding UTF-8 -nowarn -d "$OUT" \
   "$ROOT/android/java/ha/chi/neo/PrivateBackupCrypto.java" \

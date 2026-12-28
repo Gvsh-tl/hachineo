@@ -147,6 +147,7 @@ public final class NativeChatView extends FrameLayout implements BlockHostCallba
     void setBrowserAction(Runnable action) { chrome.setBrowserAction(action); }
     void setPaletteAction(Runnable action) { chrome.setPaletteAction(action); }
     void setFilesOpen(boolean open) { chrome.setFilesOpen(open); }
+    void setDualPaneState(boolean splitActive, boolean focused, boolean canSplitWide) { chrome.setDualPaneState(splitActive, focused, canSplitWide); }
     void applyTopbarConfig(List<String> order, List<String> pin, List<String> off) { chrome.applyTopbarConfig(order, pin, off); }
     void configureWelcome(Runnable onSetup, Consumer<String> onUrl, Runnable onOpenCommunity) { chrome.configureWelcome(onSetup, onUrl, onOpenCommunity); }
     void onRunLifecycleEnded(String kind, boolean aborted, String runId) { chrome.onRunLifecycleEnded(kind, aborted, runId); }

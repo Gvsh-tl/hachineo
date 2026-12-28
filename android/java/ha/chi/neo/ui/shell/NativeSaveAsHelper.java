@@ -93,7 +93,8 @@ public final class NativeSaveAsHelper {
         final Context appCtx = act.getApplicationContext();
         final WeakReference<Activity> uiActRef = new WeakReference<>(act);
         final PendingSave finalTask = task;
-        Thread worker = new Thread(() -> runSave(appCtx, uiActRef, dstUri, finalTask), "native-save-as");
+        final String eng = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
+        Thread worker = new Thread(() -> NativeHostBridge.runInEngineScope(eng, () -> runSave(appCtx, uiActRef, dstUri, finalTask)), "native-save-as-" + eng);
         worker.setDaemon(true);
         worker.start();
         return true;

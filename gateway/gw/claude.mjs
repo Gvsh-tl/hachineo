@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { CFG, LAST_LANG, PATHS, PREFIX, glibcEnv, log, tz } from "./config.mjs";
+import { CFG, LAST_LANG, PATHS, PREFIX, currentEngineName, glibcEnv, isDualEngineMode, log, tz } from "./config.mjs";
 import { SETTINGS, buildPolicyContract as buildPolicyContractRaw, bumpPolicyEpoch, getPolicyEpoch } from "./settings-store.mjs";
 export { bumpPolicyEpoch, getPolicyEpoch };
 import { PROVIDER, keyOf } from "./providers.mjs";
@@ -188,13 +188,19 @@ export function killRunProcs(runId, sinceTicks = null, { excludePids = null, sig
  *  环境里的 CCAPP_GW_PID（run.mjs）指向的网关还活着、且比它起得早的不收：那是活网关名下用 setsid 脱出去的，不是上一任留下的。
  *  只在 HachiNeo 做：开发端换网关（gw-swap.sh）时上一任的运行还要接着用。 */
 function isOrphanTarget(env, cmd, codexBin) {
-  if (env.includes("\0CCAPP_RUN=1\0")) return true;
-  if (PATHS.agy && cmd.includes(PATHS.agy)) return true;
   const cmdLine = cmd.replace(/\0/g, " ").trim();
-  if (/(?:^|\/|\s)codex(?:\s|$)/.test(cmdLine) && /\bapp-server\b/.test(cmdLine)) return true;
-  if (codexBin && cmd.includes(codexBin)) return true;
-  if (env.includes("\0CCAPP_RUN_ID=") && /\bcodex\b/.test(cmdLine)) return true;
-  return false;
+  const isCodexCmd = (/(?:^|\/|\s)codex(?:\s|$)/.test(cmdLine) && /\bapp-server\b/.test(cmdLine))
+    || Boolean(codexBin && cmd.includes(codexBin))
+    || (env.includes("\0CCAPP_RUN_ID=") && /\bcodex\b/.test(cmdLine));
+  const isAgyCmd = Boolean(PATHS.agy && cmd.includes(PATHS.agy));
+  if (!isDualEngineMode()) return env.includes("\0CCAPP_RUN=1\0") || isAgyCmd || isCodexCmd;
+  const me = currentEngineName();
+  const engMatch = /\0CCAPP_ENGINE=([^\0]+)\0/.exec(env);
+  if (engMatch && engMatch[1].trim().toLowerCase() !== me) return false;
+  const portMatch = /\0CCAPP_GW_PORT=(\d+)\0/.exec(env);
+  if (portMatch && portMatch[1] !== String(CFG.port)) return false;
+  if (me === "codex") return isCodexCmd || (Boolean(engMatch) && env.includes("\0CCAPP_RUN=1\0"));
+  return !isCodexCmd && (env.includes("\0CCAPP_RUN=1\0") || isAgyCmd);
 }
 export function reapOrphans({ procDir = "/proc", uid = process.getuid(), killFn = null, force = false } = {}) {
   if (procDir === "/proc" && !PREFIX && !force) return [];

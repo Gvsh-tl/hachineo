@@ -1,9 +1,15 @@
 #!/system/bin/sh
 # 工具链自检（HachiNeo / Codnexture）：每项一行 PASS/FAIL；用法 cccodroid-selftest [-q 只看失败]
 [ -n "$BASH_VERSION" ] || exec bash "$0" "$@"
-_eng=${CCAPP_ENGINE:-${APP_ENGINE:-agy}}
+_eng=${CCAPP_ENGINE:-${APP_ENGINE:-}}
 _eng=${_eng#"${_eng%%[![:space:]]*}"}
 _eng=${_eng%"${_eng##*[![:space:]]}"}
+if [ -z "$_eng" ]; then
+  case "${CCAPP_PORT:-${CCAPP_GW_PORT:-}}" in
+    9894) _eng=codex ;;
+    *) _eng=agy ;;
+  esac
+fi
 case "$_eng" in
   [Cc][Oo][Dd][Ee][Xx]) ENGINE=codex; DEFAULT_PORT=9894 ;;
   *) ENGINE=agy; DEFAULT_PORT=9893 ;;
@@ -180,9 +186,15 @@ else
   t "agy 命令" "agy --version"
 fi
 # 记录 vs 磁盘（组件记录、包清单、模块）由网关核：它有全部记录。网关自己起的自检不再问（本机实况另外报）
-TF=${CCAPP_TOKEN_FILE:-$HOME/.gateway-token}
 # 端口只认数字（审查 10-29 第六份 低2）：带 @ 之类就能把令牌头送到别处
-GP=${CCAPP_PORT:-$DEFAULT_PORT}; case "$GP" in ''|*[!0-9]*) GP=$DEFAULT_PORT;; esac
+GP=${CCAPP_PORT:-${CCAPP_GW_PORT:-$DEFAULT_PORT}}; case "$GP" in ''|*[!0-9]*) GP=$DEFAULT_PORT;; esac
+if [ -n "$CCAPP_TOKEN_FILE" ]; then
+  TF=$CCAPP_TOKEN_FILE
+elif [ "$ENGINE" = "codex" ] || [ "$GP" = "9894" ]; then
+  if [ -r "$HOME/.gateway-token-codex" ]; then TF="$HOME/.gateway-token-codex"; else TF="$HOME/.gateway-token"; fi
+else
+  TF="$HOME/.gateway-token"
+fi
 if [ -z "$CCAPP_ENVFACTS" ] && [ -r "$TF" ]; then
   echo "== 状态对账"
   # 不发令牌原文（审查 10-30 第九份 高2）：127.0.0.1 的端口全机共享，网关没起来时别的应用能先占住。

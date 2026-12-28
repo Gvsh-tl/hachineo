@@ -28,6 +28,7 @@ public final class NativeSseClient {
     }
 
     private final Context appCtx;
+    private final String engine;
     private volatile String focusSessionId;
     private final Listener listener;
     private final Object connLock = new Object();
@@ -45,6 +46,7 @@ public final class NativeSseClient {
 
     public NativeSseClient(Context ctx, String focusSessionId, String initialSince, String skipRunId, Listener listener) {
         this.appCtx = ctx == null ? null : ctx.getApplicationContext();
+        this.engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
         this.focusSessionId = focusSessionId == null ? "" : focusSessionId;
         this.initialSince = initialSince == null ? "" : initialSince;
         this.skipRunId = skipRunId == null ? "" : skipRunId;
@@ -58,7 +60,7 @@ public final class NativeSseClient {
     public void start() {
         synchronized (connLock) {
             if (worker != null || stopped) return;
-            worker = new Thread(this::runLoop, "native-sse-" + shortId(focusSessionId));
+            worker = new Thread(() -> NativeHostBridge.runInEngineScope(engine, this::runLoop), "native-sse-" + engine + "-" + shortId(focusSessionId));
             worker.setDaemon(true);
             worker.start();
         }

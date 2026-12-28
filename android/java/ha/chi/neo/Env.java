@@ -60,12 +60,17 @@ final class Env {
     /** 兼容历史直接读写 Env.spawnKey 的单测与调用方（同步到 AGY 通道） */
     static volatile String spawnKey = "";
 
+    static String currentEngine() {
+        if (!DualEngineState.isDualEnabled()) return AppConfig.APP_ENGINE;
+        return EngineScope.currentOr(DualEngineState.activeEngine());
+    }
+
     static GatewayChannel channelFor(String engine) {
         return DualEngineState.isDualEnabled() && DualEngineState.ENGINE_CODEX.equals(engine) ? CODEX_CH : AGY_CH;
     }
 
     static GatewayChannel activeChannel() {
-        return channelFor(DualEngineState.activeEngine());
+        return channelFor(currentEngine());
     }
 
     static void setSpawnKey(String engine, String key) {
@@ -76,25 +81,29 @@ final class Env {
     }
 
     static int port() { return activeChannel().port; }
+    static int port(String engine) { return channelFor(engine).port; }
     static String host() { return HOST; }
-    static String spawnKey() {
-        GatewayChannel ch = activeChannel();
+    static String spawnKey() { return spawnKey(currentEngine()); }
+    static String spawnKey(String engine) {
+        GatewayChannel ch = channelFor(engine);
         String k = ch.spawnKey();
         if (k.isEmpty() && ch == AGY_CH && spawnKey != null && !spawnKey.isEmpty()) return spawnKey;
         return k;
     }
 
-    static String key() {
-        GatewayChannel ch = activeChannel();
+    static String key() { return key(currentEngine()); }
+    static String key(String engine) {
+        GatewayChannel ch = channelFor(engine);
         if (ch == AGY_CH && ch.spawnKey().isEmpty() && spawnKey != null && !spawnKey.isEmpty()) ch.setSpawnKey(spawnKey);
         return ch.key();
     }
 
     static String token() { return activeChannel().token(); }
+    static String token(String engine) { return channelFor(engine).token(); }
 
     static java.net.HttpURLConnection gateway(String path) throws java.io.IOException { return gateway("GET", path, null); }
     static java.net.HttpURLConnection gateway(String method, String path, byte[] body) throws java.io.IOException {
-        return gateway(method, path, body, DualEngineState.activeEngine());
+        return gateway(method, path, body, currentEngine());
     }
     static java.net.HttpURLConnection gateway(String method, String path, byte[] body, String engine) throws java.io.IOException {
         GatewayChannel ch = channelFor(engine);
@@ -102,16 +111,22 @@ final class Env {
         return ch.gateway(method, path, body);
     }
     static java.net.HttpURLConnection gatewayWithBodySha(String method, String path, String bodySha256Hex) throws java.io.IOException {
-        GatewayChannel ch = activeChannel();
+        return gatewayWithBodySha(method, path, bodySha256Hex, currentEngine());
+    }
+    static java.net.HttpURLConnection gatewayWithBodySha(String method, String path, String bodySha256Hex, String engine) throws java.io.IOException {
+        GatewayChannel ch = channelFor(engine);
         if (ch == AGY_CH && ch.spawnKey().isEmpty() && spawnKey != null && !spawnKey.isEmpty()) ch.setSpawnKey(spawnKey);
         return ch.gatewayWithBodySha(method, path, bodySha256Hex);
     }
 
     /** 网关换了一个（启动号变了）时回调，参数是这次的 Cookie 值；MainActivity 拿去种进 WebView */
     static volatile java.util.function.Consumer<String> onBoot;
+    /** 双引擎按引擎分发的启动号变更回调：(engine, cookieVal) */
+    static volatile java.util.function.BiConsumer<String, String> onEngineBoot;
 
     /** 当前已核身份网关对应的 Cookie 值（未核过时为空串） */
     static String currentCookie() { return activeChannel().currentCookie(); }
+    static String currentCookie(String engine) { return channelFor(engine).currentCookie(); }
 
     /** 忘掉上次核到的启动号：下一次核身份一定回调 onBoot，同时使已核验的宿主凭据失效 */
     static void resetBoot() { activeChannel().resetBoot(); }
@@ -122,8 +137,9 @@ final class Env {
     }
 
     static boolean proveGateway() { return proveGateway(false); }
-    static boolean proveGateway(boolean force) {
-        GatewayChannel ch = activeChannel();
+    static boolean proveGateway(boolean force) { return proveGateway(currentEngine(), force); }
+    static boolean proveGateway(String engine, boolean force) {
+        GatewayChannel ch = channelFor(engine);
         if (ch == AGY_CH && ch.spawnKey().isEmpty() && spawnKey != null && !spawnKey.isEmpty()) ch.setSpawnKey(spawnKey);
         return ch.proveGateway(force);
     }
@@ -142,8 +158,20 @@ final class Env {
         }
     }
 
+    static void invokeOnEngineBoot(java.util.function.BiConsumer<String, String> cb, String engine, String cookieVal) {
+        if (cb == null || cookieVal == null) return;
+        try { cb.accept(engine, cookieVal); }
+        catch (Throwable ce) {
+            try { android.util.Log.e(EngineMeta.currentAppLabel(), "onEngineBoot 回调异常（不阻塞证明）", ce); }
+            catch (Throwable ignored) {}
+        }
+    }
+
     static android.webkit.WebResourceResponse fetchStatic(String pq) {
-        GatewayChannel ch = activeChannel();
+        return fetchStatic(pq, currentEngine());
+    }
+    static android.webkit.WebResourceResponse fetchStatic(String pq, String engine) {
+        GatewayChannel ch = channelFor(engine);
         if (ch == AGY_CH && ch.spawnKey().isEmpty() && spawnKey != null && !spawnKey.isEmpty()) ch.setSpawnKey(spawnKey);
         return ch.fetchStatic(pq);
     }
@@ -299,8 +327,12 @@ final class Env {
         stateDir.mkdirs();
         e.put("CCAPP_ENGINE", eng);
         e.put("APP_ENGINE", eng);
+        if (DualEngineState.isDualEnabled()) e.put("CCAPP_DUAL_ENGINE", "1");
+        else e.remove("CCAPP_DUAL_ENGINE");
         e.put("CCAPP_PORT", String.valueOf(DualEngineState.portFor(eng)));
         e.put("CCAPP_STATE_DIR", stateDir.getPath());
+        e.put("CCAPP_PEER_CONFIG", new File(stateDir, "ccapp-peer-bridge.json").getPath());
+        e.put("CCAPP_PEER_SESSIONS_FILE", new File(stateDir, "ccapp-peer-sessions.json").getPath());
         e.put("CCAPP_TOKEN_FILE", DualEngineState.tokenFileFor(home, eng).getPath());
         e.put("CCAPP_LOG", DualEngineState.logFileFor(home, eng).getPath());
         applyEngineAgyEnv(e, claude(), isCodex);

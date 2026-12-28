@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { CFG, log } from "./config.mjs";
+import { CFG, currentEngineName, isDualEngineMode, log } from "./config.mjs";
 import { moveEntryNoSymlinkRename } from "./comp-relocate.mjs";
 import { SAFE_KEYS } from "./projtrust.mjs";
 import { saveState, writeAtomic as stateWriteAtomic } from "./statefile.mjs";
@@ -27,7 +27,9 @@ import {
   isJsonPart,
   isRuntimeMarker as isMarker,
   isStrongUserConf as STRONG,
+  isUserConfRelForEngine,
   isVolatileTreeRel,
+  resolveUserConfScope,
   revertNoteSubject,
   riskyPart,
 } from "./userconf-paths.mjs";
@@ -37,8 +39,10 @@ export { UC_SEALED };
 const MAX_FILES = 3000, MAX_DEPTH = 8;
 const BIG = 4 << 20;            // 超过的不读内容，指纹按大小 + 修改时间 + ctime
 const COPY_MAX = 256 << 10, COPY_TOTAL = 16 << 20;
-const STORE = () => path.join(CFG.home, ".ccapp-userconf");
-const RECORD = () => path.join(CFG.home, "ccapp-userconf.json");
+const STORE = () => path.join(CFG.stateDir, ".ccapp-userconf");
+const RECORD = () => path.join(CFG.stateDir, "ccapp-userconf.json");
+const activeScope = () => (isDualEngineMode() ? resolveUserConfScope(currentEngineName()) : { files: FILES, trees: TREES, parents: PARENTS, sealed: UC_SEALED });
+const relInScope = (rel) => (!isDualEngineMode() || isUserConfRelForEngine(rel, currentEngineName()));
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const keyName = (rel) => sha(rel).slice(0, 24);
 
@@ -83,10 +87,10 @@ function walkTree(out, dir, rel, depth, cnt) {
 
 /** 现在盘上的状态：rel → 指纹 */
 export function ucScan() {
-  const home = CFG.home, out = new Map();
-  for (const rel of FILES) { const f = fingerprint(rel, path.join(home, rel)); if (f && !(isJsonPart(rel) && f.text === "{}")) out.set(rel, f); }
+  const home = CFG.home, out = new Map(), { files, trees } = activeScope();
+  for (const rel of files) { const f = fingerprint(rel, path.join(home, rel)); if (f && !(isJsonPart(rel) && f.text === "{}")) out.set(rel, f); }
   const cnt = { n: 0 };
-  for (const t of TREES) walkTree(out, path.join(home, t), t, 0, cnt);
+  for (const t of trees) walkTree(out, path.join(home, t), t, 0, cnt);
   return out;
 }
 
@@ -95,8 +99,8 @@ let REC = null;           // { files: { rel: h }, modes: { rel: 权限位 } }，
 function loadRec() {
   if (REC) return REC;
   try { const j = JSON.parse(fs.readFileSync(RECORD(), "utf8")); if (j && j.files && typeof j.files === "object") REC = { files: Object.assign(Object.create(null), j.files), modes: Object.assign(Object.create(null), j.modes && typeof j.modes === "object" ? j.modes : {}) }; } catch {}
-  // 以前认下过的运行标记或运行态易变项（见 MARKER / isVolatileTreeRel）：现在不算了，不然升级后它们不再扫描会误报成「删掉了」
-  if (REC) for (const k of Object.keys(REC.files)) if (MARKER.test(k) || isVolatileTreeRel(k)) { delete REC.files[k]; delete REC.modes[k]; }
+  // 以前认下过的运行标记、运行态易变项，以及双引擎拆分前跨引擎留存的旧键：现在不算了，避免误报「删掉了」
+  if (REC) for (const k of Object.keys(REC.files)) if (MARKER.test(k) || isVolatileTreeRel(k) || !relInScope(k)) { delete REC.files[k]; delete REC.modes[k]; }
   return REC;
 }
 function saveRec() {
@@ -155,16 +159,17 @@ const ACTIVE = new Map();     // 正在跑的轮次 runId → sessionId（记是
 const FILE_SET = new Set(FILES), TREE_SET = new Set(TREES);
 
 function onParent(prel, name) {
+  const { files, trees, parents } = activeScope();
   // 没有名字（监视出错后的重扫，或者平台没给文件名）：这一层底下要盯的全部过一遍（DeepSeek 复核 11-04 建议）
-  if (!name) { for (const x of [...FILES, ...TREES]) if (!prel || x.startsWith(prel + "/")) mark(x); return; }
+  if (!name) { for (const x of [...files, ...trees]) if (!prel || x.startsWith(prel + "/")) mark(x); return; }
   const rel = prel ? prel + "/" + name : name;
-  if (FILE_SET.has(rel)) mark(rel);
-  if (TREE_SET.has(rel)) { ensureWatch(); mark(rel); }
+  if (files.includes(rel)) mark(rel);
+  if (trees.includes(rel)) { ensureWatch(); mark(rel); }
   // 上一层目录这才出现：底下的可能在挂上监视之前就写好了，全部过一遍
-  if (PARENTS.includes(rel)) { ensureWatch(); for (const x of [...FILES, ...TREES]) if (x.startsWith(rel + "/")) mark(x); }
+  if (parents.includes(rel)) { ensureWatch(); for (const x of [...files, ...trees]) if (x.startsWith(rel + "/")) mark(x); }
 }
 function mark(rel) {
-  if (isVolatileTreeRel(rel)) return;
+  if (isVolatileTreeRel(rel) || !relInScope(rel)) return;
   PEND.add(rel);
   if (!pendT) { pendT = setTimeout(flushSeen, 30); pendT.unref?.(); }
 }
@@ -186,9 +191,9 @@ function watchOne(abs, recursive, cb) {
   } catch (e) { log(`[用户配置] 盯不了 ${abs}：${e.message}`); }
 }
 function ensureWatch() {
-  const home = CFG.home;
-  for (const p of PARENTS) watchOne(p ? path.join(home, p) : home, false, (n) => onParent(p, n));
-  for (const t of TREES) {
+  const home = CFG.home, { trees, parents } = activeScope();
+  for (const p of parents) watchOne(p ? path.join(home, p) : home, false, (n) => onParent(p, n));
+  for (const t of trees) {
     if (t === ".codnexture") {
       const root = path.join(home, t);
       watchOne(root, false, (n) => {

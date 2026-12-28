@@ -23,6 +23,16 @@ export const CFG = {
 // 双引擎并发状态隔离目录：未指定 CCAPP_STATE_DIR 时保持回落 CFG.home（100% 兼容原有单引擎布局与测试）
 export const STATE_DIR = process.env.CCAPP_STATE_DIR ? path.resolve(process.env.CCAPP_STATE_DIR) : CFG.home;
 CFG.stateDir = STATE_DIR;
+export function currentEngineName() {
+  const e = String(process.env.APP_ENGINE || process.env.CCAPP_ENGINE || "").trim().toLowerCase();
+  if (e === "codex") return "codex";
+  if (e === "agy") return "agy";
+  return _isCodexBoot ? "codex" : "agy";
+}
+export function isDualEngineMode() {
+  if (process.env.CCAPP_DUAL_ENGINE === "1") return true;
+  try { return path.resolve(CFG.stateDir) !== path.resolve(CFG.home); } catch { return false; }
+}
 // 会话号合法性正则放在叶子模块 config.mjs，避免 sessions ↔ sessionops ↔ queue 成环求值期触发 TDZ。
 // 只当单个目录名用：不许全是点（「.」「..」拼进路径就跳出了所在目录），也不许是 __proto__ 等原型键。
 export const SID_RE = /^(?!\.+$)(?!(__proto__|constructor|prototype)$)[A-Za-z0-9._-]{1,200}$/;

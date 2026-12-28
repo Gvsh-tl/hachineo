@@ -66,8 +66,8 @@ public final class DevBridgeClient {
 
     private DevBridgeClient() {}
 
-    /** 本机网关 /__proof 凭证校验（P4 单 APK 直连本机网关，不再经历史 DevBridgeProvider）；成功返回 null，失败返回可读错误说明。 */
-    public static synchronized String refreshAndProve(Context ctx) {
+    /** 本机网关 /__proof 凭证校验（GatewayChannel 内部已按引擎单飞去重，不全局串行化避免双引擎互阻）；成功返回 null，失败返回可读错误说明。 */
+    public static String refreshAndProve(Context ctx) {
         return NativeHostBridge.proveGateway(true) ? null : "本地网关未就绪";
     }
 

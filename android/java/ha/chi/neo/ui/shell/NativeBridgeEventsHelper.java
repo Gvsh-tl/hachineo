@@ -21,7 +21,8 @@ import java.util.List;
  */
 public final class NativeBridgeEventsHelper implements NativeHostBridge.BridgeShellReceiver {
     private final Activity act;
-    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
+    private final Handler ui = NativeHostBridge.scopedMainHandler(engine);
     private final WorkspaceColumns columns;
     private final NativeChatView chatView;
     private final ComposerView composerView;
@@ -46,7 +47,7 @@ public final class NativeBridgeEventsHelper implements NativeHostBridge.BridgeSh
         this.uiSync = uiSync;
         applyColdStartPrefs();
         UiPrefsStore.addListener(prefsListener);
-        NativeHostBridge.registerBridgeShellReceiver(this);
+        NativeHostBridge.registerBridgeShellReceiver(engine, this);
     }
 
     void applyColdStartPrefs() {
@@ -181,6 +182,6 @@ public final class NativeBridgeEventsHelper implements NativeHostBridge.BridgeSh
         destroyed = true;
         ui.removeCallbacksAndMessages(null);
         UiPrefsStore.removeListener(prefsListener);
-        NativeHostBridge.unregisterBridgeShellReceiver(this);
+        NativeHostBridge.unregisterBridgeShellReceiver(engine, this);
     }
 }

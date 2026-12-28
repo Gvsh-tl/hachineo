@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
     }
 
     private Env env;
-    private ha.chi.neo.ui.shell.NativeWorkspaceShell p0Shell;
+    private ha.chi.neo.ui.shell.DualWorkspaceHost p0Shell;
     private MainBridgeShareHelper bridgeShare;
     private Bundle savedShellState;
     private android.app.AlertDialog gatewayBlockedDlg;
@@ -248,6 +248,7 @@ public class MainActivity extends Activity {
         if (p0Shell != null) { p0Shell.destroy(); p0Shell = null; }
         dismissGatewayBlocked();
         if (Env.onBoot == myOnBoot) Env.onBoot = null;
+        if (Env.onEngineBoot == myOnEngineBoot) Env.onEngineBoot = null;
         if (GatewayService.onSquat == mySquat) GatewayService.onSquat = null;
     }
 
@@ -279,6 +280,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
     private java.util.function.Consumer<String> myOnBoot;
+    private java.util.function.BiConsumer<String, String> myOnEngineBoot;
     private Runnable mySquat;
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
@@ -1276,7 +1278,7 @@ public class MainActivity extends Activity {
         ha.chi.neo.ui.web.ToolPanel.setWebContentsDebuggingDesired(wantDbg && Consent.on(this, Consent.WEBDEBUG));
         if (wantDbg && !Consent.on(this, Consent.WEBDEBUG)) ui.post(this::confirmWebDebug);
         teardownNativeShell();
-        p0Shell = new ha.chi.neo.ui.shell.NativeWorkspaceShell(this);
+        p0Shell = new ha.chi.neo.ui.shell.DualWorkspaceHost(this);
         if (savedShellState != null) {
             p0Shell.onRestoreInstanceState(savedShellState);
             savedShellState = null;
@@ -1294,12 +1296,29 @@ public class MainActivity extends Activity {
                 if (p0Shell != null) p0Shell.onHostResume();
             });
         };
+        if (DualEngineState.isDualEnabled()) {
+            Env.onEngineBoot = myOnEngineBoot = (eng, v) -> {
+                NativeHostBridge.notifyGatewayReady(eng);
+                ui.post(() -> {
+                    dismissGatewayBlocked();
+                    syncAllFilesAccess();
+                    if (p0Shell != null) p0Shell.onEngineGatewayReady(eng);
+                });
+            };
+        }
         GatewayService.onSquat = mySquat = () -> ui.post(this::showGatewayBlockedDialog);
         if (GatewayService.gwBlocked != null) ui.post(this::showGatewayBlockedDialog);
-        Thread proveT = new Thread(() -> NativeHostBridge.proveGateway(true), "native-prove");
+        Thread proveT = new Thread(() -> {
+            NativeHostBridge.proveGateway(DualEngineState.ENGINE_AGY, true);
+            if (DualEngineState.isDualEnabled()) NativeHostBridge.proveGateway(DualEngineState.ENGINE_CODEX, true);
+        }, "native-prove");
         proveT.setDaemon(true);
         proveT.start();
         maybeShowWhatsNew();
+    }
+
+    void focusEngineForNotification(String engine) {
+        if (p0Shell != null) p0Shell.focusEngineForNotification(engine);
     }
 
     private void showGatewayBlockedDialog() {

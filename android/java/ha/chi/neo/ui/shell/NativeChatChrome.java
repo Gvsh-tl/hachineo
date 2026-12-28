@@ -396,6 +396,7 @@ public final class NativeChatChrome {
     void setBrowserAction(Runnable a) { topbarMenu.setBrowserAction(a); }
     void setPaletteAction(Runnable a) { topbarMenu.setPaletteAction(a); }
     void setFilesOpen(boolean o) { topbarMenu.setFilesOpen(o); }
+    void setDualPaneState(boolean splitActive, boolean focused, boolean canSplitWide) { engineSwitchPill.setDualPaneState(splitActive, focused, canSplitWide); }
     void applyTopbarConfig(java.util.List<String> o, java.util.List<String> p, java.util.List<String> f) { topbarMenu.applyConfig(o, p, f); }
     LinearLayout topBar() { return topBar; }
     NativeContextBarView contextBarView() { return contextBarView; }

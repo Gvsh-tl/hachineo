@@ -34,7 +34,7 @@ const CLAUDE_TMP = () => (TMP() ? path.join(TMP(), "claude-" + process.getuid())
 const STATE_FILE = () => H("ccapp-storage.json");
 
 // ── 永不碰：设置与状态、密钥、技能、插件、记忆、说明文件、审计与网关日志（落在这些下面的一律不删，哪怕规则算错了） ──
-const NEVER = () => [H(".keys"), H(".ssh"), H(".gateway-token"), H(".bldtools"), H(".claude", "skills"), H(".claude", "plugins"),
+const NEVER = () => [H(".keys"), H(".ssh"), H(".gateway-token"), H(".gateway-token-codex"), H(".codex-gw-state"), H(".bldtools"), H(".claude", "skills"), H(".claude", "plugins"),
   H(".claude", "projects"), H(".claude", "CLAUDE.md"), H(".claude", "settings.json"), H(".claude", ".credentials.json"), H(".claude.json"),
   H(".gemini", "antigravity-cli"), H(".gemini", "config"), H(".agents"), H(".codex"), H(".codnexture"),
   H(".codnexture", "shards", "_sqlite"), H(".cache", "hachineo-codex-shards", "_sqlite"),
@@ -45,8 +45,8 @@ const NEVER = () => [H(".keys"), H(".ssh"), H(".gateway-token"), H(".bldtools"),
   H(".cache", "ccapp-codex-usage-state.json"), H(".cache", "ccapp-codex-usage-journal.json"),
   H(".cache", "ccapp-codex-usage-shards"),
   H("ccapp-peer-bridge.json"), H("ccapp-peer-sessions.json"),
-  H("priv-audit.jsonl"), H("gateway.log"), H(".ccapp-userconf"), H(".config")];
-const NEVER_NAME = /^(ccapp-key.*|\.?ccapp-peer-(?:bridge|sessions)\.json.*|\.gateway-token|.*\.pem|id_[a-z0-9]+(\.pub)?|known_hosts|hosts\.yml)$/;
+  H("priv-audit.jsonl"), H("gateway.log"), H("gateway-codex.log"), H(".ccapp-userconf"), H(".config")];
+const NEVER_NAME = /^(ccapp-key.*|\.?ccapp-peer-(?:bridge|sessions)\.json.*|\.gateway-token(?:-[a-z0-9_-]+)?|.*\.pem|id_[a-z0-9]+(\.pub)?|known_hosts|hosts\.yml)$/;
 
 /** 真实路径：最后一级是软链的不跟（删的是链接本身） */
 function realOf(p) {

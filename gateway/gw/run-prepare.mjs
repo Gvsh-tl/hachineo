@@ -486,6 +486,7 @@ export async function prepareRun({ item, run, sid0, pdef0, P, KEY, emit, sfile, 
   const acLineEnv = acpAutoCompactLine(Number(currentModelInfo(model, P).context_window) || 0, P);
   const acpEnv = {
     ...agyEnv({ model, effort, provider: P, sync: false }),
+    CCAPP_ENGINE: isCodex ? "codex" : "agy",
     CCAPP_RUN_ID: String(run.id),
     CCAPP_GW_PORT: String(CFG.port),
     CCAPP_GW_PID: String(process.pid),

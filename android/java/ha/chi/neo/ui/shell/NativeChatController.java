@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
+import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.BlockReducer;
 import ha.chi.neo.ui.model.ChatState;
 import ha.chi.neo.ui.model.ContextUsageState;
@@ -44,10 +45,9 @@ final class NativeChatController {
     }
 
     private final Context appCtx;
-    private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "native-chat-io"); t.setDaemon(true); return t;
-    });
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
+    private final Handler ui = NativeHostBridge.scopedMainHandler(engine);
+    private final ExecutorService io = Executors.newSingleThreadExecutor(NativeHostBridge.scopedThreadFactory(engine, "native-chat-io", true));
     private final Store<ChatState> store;
     private final SessionAuxCache aux = new SessionAuxCache();
     private final SessionPageCache pageCache = new SessionPageCache();

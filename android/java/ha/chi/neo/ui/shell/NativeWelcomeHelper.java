@@ -41,12 +41,9 @@ final class NativeWelcomeHelper {
     private record NoticeItem(String id, String level, String date, String title, String body, String link, String linkText) {}
 
     private final Activity act;
-    private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "native-welcome-io");
-        t.setDaemon(true);
-        return t;
-    });
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
+    private final Handler ui = NativeHostBridge.scopedMainHandler(engine);
+    private final ExecutorService io = Executors.newSingleThreadExecutor(NativeHostBridge.scopedThreadFactory(engine, "native-welcome-io", true));
 
     private final LinearLayout centerBox;
     private final IsolatedTextView greetingView;

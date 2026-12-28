@@ -3,8 +3,8 @@ package ha.chi.neo.ui.shell;
 import android.app.Activity;
 import android.content.Intent;
 import android.view.View;
+import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.theme.UiToast;
-
 import ha.chi.neo.ui.chat.core.ChatLightboxDialog;
 import ha.chi.neo.ui.composer.ComposerView;
 import ha.chi.neo.ui.files.WorkspaceFilesController;
@@ -33,6 +33,7 @@ import java.util.function.Supplier;
 /** Dev-only non-terminal tool router. Owns one right-side pane and its choice dialogs. */
 public final class NativeWorkspaceTools {
     private final Activity act;
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
     private final WorkspaceColumns columns;
     private final WorkspaceFilesController files;
     private final ComposerView composer;
@@ -40,7 +41,7 @@ public final class NativeWorkspaceTools {
     private final Supplier<ChatState> state;
     private final Runnable beforeOpen, showFiles;
     private final PdfFileChooser pdfFiles;
-    private final ExecutorService statIo = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "tools-path-stat"); t.setDaemon(true); return t; });
+    private final ExecutorService statIo = Executors.newSingleThreadExecutor(NativeHostBridge.scopedThreadFactory(engine, "tools-path-stat", true));
     private final PdfToolboxPanel.Jobs pdfJobs = new PdfToolboxPanel.Jobs() {
         private volatile String id = "";
         @Override public String latest() { return id; }

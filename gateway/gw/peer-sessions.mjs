@@ -121,7 +121,7 @@ function pendingTurnCount(cid, excludeTaskId = "") {
 }
 
 function sessionsFilePath() {
-  return process.env.CCAPP_PEER_SESSIONS_FILE || path.join(CFG.home, "ccapp-peer-sessions.json");
+  return process.env.CCAPP_PEER_SESSIONS_FILE || path.join(CFG.stateDir, "ccapp-peer-sessions.json");
 }
 
 function emptyStore() {

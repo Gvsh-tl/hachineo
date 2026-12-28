@@ -7,6 +7,9 @@ import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Message;
 import android.webkit.WebResourceResponse;
 
 import java.io.File;
@@ -18,8 +21,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ThreadFactory;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * 根包薄门面（护栏 1）：向 ha.chi.neo.ui.* 子包暴露最小、稳定的宿主能力，
@@ -42,33 +46,49 @@ public final class NativeHostBridge {
     public static boolean bridgeOnly() { return AppConfig.BRIDGE_ONLY; }
     public static boolean withDevBridge() { return AppConfig.WITH_DEV_BRIDGE; }
     public static String appLabel() { return AppConfig.APP_LABEL; }
-    public static String appEngine() { return DualEngineState.activeEngine(); }
-    public static boolean isCodex() { return DualEngineState.isCodexActive(); }
+    public static String appEngine() { return DualEngineState.isDualEnabled() ? EngineScope.currentOr(DualEngineState.activeEngine()) : AppConfig.APP_ENGINE; }
+    public static boolean isCodex() { return DualEngineState.ENGINE_CODEX.equals(appEngine()); }
     public static boolean isDualEngine() { return DualEngineState.isDualEnabled(); }
+    public static ha.chi.neo.ui.model.DualSplitLayoutPolicy.Mode dualLayoutMode() { return DualEngineState.layoutMode(); }
+    public static boolean setDualLayoutMode(Context ctx, ha.chi.neo.ui.model.DualSplitLayoutPolicy.Mode mode) { return DualEngineState.setLayoutMode(ctx, mode); }
+    public static String focusedEngine() { return DualEngineState.focusedEngine(); }
+    public static boolean setFocusedEngine(Context ctx, String engine) { return DualEngineState.setFocusedEngine(ctx, engine); }
+    public static float splitRatio() { return DualEngineState.splitRatio(); }
+    public static void setSplitRatio(Context ctx, float ratio) { DualEngineState.setSplitRatio(ctx, ratio); }
+    public static boolean splitReversed() { return DualEngineState.splitReversed(); }
+    public static boolean toggleSplitReversed(Context ctx) { return DualEngineState.toggleSplitReversed(ctx); }
+    public static void setDualLayoutListener(Runnable listener) { DualEngineState.setModeChangeListener(listener); }
+    public static void clearDualLayoutListener(Runnable listener) { DualEngineState.clearModeChangeListener(listener); }
+    public static String normalizeEngine(String engine) { return EngineScope.normalize(engine); }
+    public static String currentEngineScope() { return EngineScope.current(); }
+    public static String enterEngineScope(String engine) { return EngineScope.enter(engine); }
+    public static void exitEngineScope(String prev) { EngineScope.exit(prev); }
+    public static void runInEngineScope(String engine, Runnable task) { EngineScope.run(engine, task); }
+    public static void runInEngineScopeExact(String nullableEngine, Runnable task) { EngineScope.runExact(nullableEngine, task); }
+    public static <T> T callInEngineScopeExact(String nullableEngine, Supplier<T> task) { return EngineScope.callExact(nullableEngine, task); }
+    public static Runnable wrapEngineScope(String engine, Runnable task) { return EngineScope.wrap(engine, task); }
+    public static Runnable wrapCurrentEngineScope(Runnable task) { return EngineScope.wrapCurrent(task); }
+    public static ThreadFactory scopedThreadFactory(String engine, String name, boolean daemon) { return EngineScope.scopedThreadFactory(engine, name, daemon); }
+    public static Handler scopedMainHandler(String engine) {
+        final String eng = EngineScope.normalize(engine);
+        return new Handler(Looper.getMainLooper()) {
+            @Override public void dispatchMessage(Message msg) { EngineScope.run(eng, () -> super.dispatchMessage(msg)); }
+        };
+    }
     public static boolean isEngineOnline(String engine) { return Env.channelFor(engine).proveGateway(false); }
     public static boolean isCodexCliReady(Context ctx) { return DualEngineState.isCliReady(ctx, true); }
     public static boolean isAgyCliReady(Context ctx) { return DualEngineState.isCliReady(ctx, false); }
     public static void installCodexCliAsync(Context ctx) { if (ctx != null) Updater.get(ctx.getApplicationContext()).installCodexCliAsync(); }
     public static boolean switchEngine(Activity act, String targetEngine) {
-        return DualEngineState.switchAndRecreate(act, targetEngine, () -> {
-            synchronized (BRIDGE_PROOF_LOCK) { bridgeCredGen++; bridgeProvedGen = -1L; ignoredRestartCookie = ""; ignoredRestartSpawnKey = ""; restartIgnoreUntilNs = 0L; }
-        });
+        return DualEngineState.switchAndRecreate(act, targetEngine, NativeBridgeGatewayState::resetAllProofStates);
     }
     public static int acquireSensitiveWindow(Context ctx) { return SensitiveWindowGuard.acquire(unwrapActivity(ctx)); }
     public static int releaseSensitiveWindow(Context ctx) { return SensitiveWindowGuard.release(unwrapActivity(ctx)); }
     public static void clearSensitiveWindow(Context ctx) { SensitiveWindowGuard.forceReleaseAll(unwrapActivity(ctx)); }
     public static boolean copySensitiveText(Context ctx, CharSequence label, CharSequence text) { return SensitiveWindowGuard.copySensitiveText(ctx, label, text); }
 
-    // ── 网关与桥接（Env） ──
+    // ── 网关与桥接（Env + NativeBridgeGatewayState） ──
 
-    private static final Object BRIDGE_PROOF_LOCK = new Object();
-    private static volatile long bridgeCredGen = 0L;
-    private static volatile long bridgeProvedGen = -1L;
-    private static final long RESTART_IGNORE_NS = 10_000_000_000L;
-    private static String ignoredRestartCookie = "", ignoredRestartSpawnKey = "";
-    private static long restartIgnoreUntilNs = 0L;
-    private static final List<Runnable> BRIDGE_READY_LISTENERS = new CopyOnWriteArrayList<>();
-    private static volatile BridgeShellReceiver bridgeShellReceiver;
     public static final long MAX_STREAM_UPLOAD_BYTES = HostUpload.MAX_STREAM_UPLOAD_BYTES;
     public static final int MAX_UPLOAD_RESPONSE_BYTES = HostUpload.MAX_UPLOAD_RESPONSE_BYTES;
 
@@ -101,73 +121,32 @@ public final class NativeHostBridge {
         default void attachSharedItems(String ownerToken, List<UploadedGatewayFile> items) { attachSharedItems(items); }
     }
 
-    public static void addBridgeReadyListener(Runnable listener) {
-        if (listener != null && !BRIDGE_READY_LISTENERS.contains(listener)) BRIDGE_READY_LISTENERS.add(listener);
-    }
-    public static void removeBridgeReadyListener(Runnable listener) {
-        if (listener != null) BRIDGE_READY_LISTENERS.remove(listener);
-    }
-    public static void registerBridgeShellReceiver(BridgeShellReceiver receiver) { bridgeShellReceiver = receiver; }
-    public static void unregisterBridgeShellReceiver(BridgeShellReceiver receiver) {
-        if (bridgeShellReceiver == receiver) bridgeShellReceiver = null;
-    }
-    public static BridgeShellReceiver bridgeShellReceiver() { return bridgeShellReceiver; }
+    public static void addBridgeReadyListener(Runnable listener) { NativeBridgeGatewayState.addReadyListener(appEngine(), listener); }
+    public static void addBridgeReadyListener(String engine, Runnable listener) { NativeBridgeGatewayState.addReadyListener(engine, listener); }
+    public static void removeBridgeReadyListener(Runnable listener) { NativeBridgeGatewayState.removeReadyListener(listener); }
+    public static void removeBridgeReadyListener(String engine, Runnable listener) { NativeBridgeGatewayState.removeReadyListener(engine, listener); }
+    public static void registerBridgeShellReceiver(BridgeShellReceiver receiver) { NativeBridgeGatewayState.registerShellReceiver(appEngine(), receiver); }
+    public static void registerBridgeShellReceiver(String engine, BridgeShellReceiver receiver) { NativeBridgeGatewayState.registerShellReceiver(engine, receiver); }
+    public static void unregisterBridgeShellReceiver(BridgeShellReceiver receiver) { NativeBridgeGatewayState.unregisterShellReceiver(receiver); }
+    public static void unregisterBridgeShellReceiver(String engine, BridgeShellReceiver receiver) { NativeBridgeGatewayState.unregisterShellReceiver(engine, receiver); }
+    public static BridgeShellReceiver bridgeShellReceiver() { return NativeBridgeGatewayState.shellReceiver(appEngine()); }
+    public static BridgeShellReceiver bridgeShellReceiver(String engine) { return NativeBridgeGatewayState.shellReceiver(engine); }
 
     public static String gatewayHost() { return Env.host(); }
     public static int gatewayPort() { return Env.port(); }
-    public static boolean hasGatewayCredentials() { return !Env.token().isEmpty() && !Env.spawnKey().isEmpty(); }
-    public static boolean hasProvedGatewayCredentials() {
-        synchronized (BRIDGE_PROOF_LOCK) {
-            return !isStalePreRestartLocked() && hasGatewayCredentials() && !Env.currentCookie().isEmpty() && bridgeProvedGen == bridgeCredGen;
-        }
-    }
-
-    static void invalidateGatewayProof() { synchronized (BRIDGE_PROOF_LOCK) { bridgeProvedGen = -1L; } }
-
-    static void markGatewayRestarting() {
-        synchronized (BRIDGE_PROOF_LOCK) {
-            ignoredRestartCookie = Env.currentCookie();
-            ignoredRestartSpawnKey = Env.spawnKey();
-            restartIgnoreUntilNs = (!ignoredRestartCookie.isEmpty() || !ignoredRestartSpawnKey.isEmpty()) ? System.nanoTime() + RESTART_IGNORE_NS : 0L;
-            bridgeProvedGen = -1L;
-        }
-    }
-
-    private static boolean isStalePreRestartLocked() {
-        if (restartIgnoreUntilNs == 0L) return false;
-        if (System.nanoTime() - restartIgnoreUntilNs >= 0L) {
-            ignoredRestartCookie = ""; ignoredRestartSpawnKey = ""; restartIgnoreUntilNs = 0L;
-            return false;
-        }
-        String ck = Env.currentCookie(), sk = Env.spawnKey();
-        if ((!ignoredRestartCookie.isEmpty() && ignoredRestartCookie.equals(ck))
-                || (!ignoredRestartSpawnKey.isEmpty() && ignoredRestartSpawnKey.equals(sk))) return true;
-        if (!ck.isEmpty() && !sk.isEmpty()) { ignoredRestartCookie = ""; ignoredRestartSpawnKey = ""; restartIgnoreUntilNs = 0L; }
-        return false;
-    }
-
-    public static void notifyGatewayReady() {
-        synchronized (BRIDGE_PROOF_LOCK) {
-            if (isStalePreRestartLocked()) { bridgeProvedGen = -1L; return; }
-            if (hasGatewayCredentials() && !Env.currentCookie().isEmpty()) bridgeProvedGen = bridgeCredGen;
-        }
-        for (Runnable r : BRIDGE_READY_LISTENERS) {
-            try { r.run(); }
-            catch (Throwable t) { android.util.Log.w("HachiNeo", "bridgeReady listener error", t); }
-        }
-    }
-
-    public static boolean proveGateway(boolean force) {
-        final long gen;
-        synchronized (BRIDGE_PROOF_LOCK) { gen = bridgeCredGen; }
-        boolean ok = Env.proveGateway(force);
-        synchronized (BRIDGE_PROOF_LOCK) {
-            if (isStalePreRestartLocked()) { bridgeProvedGen = -1L; return false; }
-            if (gen == bridgeCredGen) bridgeProvedGen = (ok && !Env.currentCookie().isEmpty()) ? gen : -1L;
-        }
-        if (ok) notifyGatewayReady();
-        return ok;
-    }
+    public static int gatewayPort(String engine) { return Env.port(engine); }
+    public static boolean hasGatewayCredentials() { return NativeBridgeGatewayState.hasCredentials(appEngine()); }
+    public static boolean hasGatewayCredentials(String engine) { return NativeBridgeGatewayState.hasCredentials(engine); }
+    public static boolean hasProvedGatewayCredentials() { return NativeBridgeGatewayState.hasProvedCredentials(appEngine()); }
+    public static boolean hasProvedGatewayCredentials(String engine) { return NativeBridgeGatewayState.hasProvedCredentials(engine); }
+    static void invalidateGatewayProof() { NativeBridgeGatewayState.invalidateProof(appEngine()); }
+    static void invalidateGatewayProof(String engine) { NativeBridgeGatewayState.invalidateProof(engine); }
+    static void markGatewayRestarting() { NativeBridgeGatewayState.markRestartingAll(); }
+    static void markGatewayRestarting(String engine) { NativeBridgeGatewayState.markRestarting(engine); }
+    public static void notifyGatewayReady() { NativeBridgeGatewayState.notifyReady(appEngine()); }
+    public static void notifyGatewayReady(String engine) { NativeBridgeGatewayState.notifyReady(engine); }
+    public static boolean proveGateway(boolean force) { return NativeBridgeGatewayState.proveGateway(appEngine(), force); }
+    public static boolean proveGateway(String engine, boolean force) { return NativeBridgeGatewayState.proveGateway(engine, force); }
 
     public static HttpURLConnection openGateway(String method, String path, byte[] body) throws IOException { return Env.gateway(method, path, body); }
     public static HttpURLConnection openGatewayWithBodySha(String method, String path, String bodySha256Hex) throws IOException { return Env.gatewayWithBodySha(method, path, bodySha256Hex); }
@@ -453,11 +432,19 @@ public final class NativeHostBridge {
         }
     }
 
-    public static boolean isGatewayUrl(String url) { return HostUrlPolicy.isGatewayUrl(url, Env.port()); }
+    public static boolean isGatewayUrl(String url) {
+        if (HostUrlPolicy.isGatewayUrl(url, Env.port())) return true;
+        return DualEngineState.isDualEnabled()
+            && (HostUrlPolicy.isGatewayUrl(url, AppConfig.PORT) || HostUrlPolicy.isGatewayUrl(url, AppConfig.CODEX_PORT));
+    }
     public static boolean isUiHost(String host) { return HostUrlPolicy.isUiHost(host, Env.host()); }
     public static boolean isUiHostUrl(String url) { return HostUrlPolicy.isUiHostUrl(url, Env.host()); }
-    /** 内置浏览器硬拦截：拒绝 file/content/javascript/vbscript/view-source/filesystem、控制字符、缺斜杠/反斜杠主机混淆、127.0.0.2（含变形/尾点）及本机网关地址。 */
-    public static boolean isForbiddenBrowserUrl(String url) { return HostUrlPolicy.isForbiddenBrowserUrl(url, Env.port()); }
+    /** 内置浏览器硬拦截：拒绝 file/content/javascript/vbscript/view-source/filesystem、控制字符、缺斜杠/反斜杠主机混淆、127.0.0.2（含变形/尾点）及本机双引擎网关地址。 */
+    public static boolean isForbiddenBrowserUrl(String url) {
+        if (HostUrlPolicy.isForbiddenBrowserUrl(url, Env.port())) return true;
+        return DualEngineState.isDualEnabled()
+            && (HostUrlPolicy.isForbiddenBrowserUrl(url, AppConfig.PORT) || HostUrlPolicy.isForbiddenBrowserUrl(url, AppConfig.CODEX_PORT));
+    }
     public static Intent fileChooserIntent(android.webkit.WebChromeClient.FileChooserParams params) { return params == null ? pickFilesIntent(false) : MainActivity.chooserIntent(params); }
     public static void guardServiceWorkers() { MainActivity.guardServiceWorkers(); }
 

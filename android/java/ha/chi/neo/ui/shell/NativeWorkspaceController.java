@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
-import android.os.Looper;
 import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.chat.core.ChatLightboxDialog;
 import ha.chi.neo.ui.composer.ComposerCallbacks;
@@ -40,8 +39,9 @@ import java.util.function.Consumer;
 /** P2 工作台总业务协调器：状态聚合与抽屉/聊天同步，输入回调路由至 NativeWorkspaceComposerRouter。 */
 public final class NativeWorkspaceController implements ComposerCallbacks, NativeChatController.GlobalListener, NativeDrawerController.Host, NativeSessionMetaSync.Host {
     private final Activity act;
-    private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newFixedThreadPool(3, r -> { Thread t = new Thread(r, "native-ws-io"); t.setDaemon(true); return t; });
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
+    private final Handler ui = NativeHostBridge.scopedMainHandler(engine);
+    private final ExecutorService io = Executors.newFixedThreadPool(3, NativeHostBridge.scopedThreadFactory(engine, "native-ws-io", true));
     private final SessionDrawerView drawer;
     private final NativeChatView chatView;
     private final ComposerView composer;

@@ -34,7 +34,7 @@ const noNewline = (s) => typeof s === "string" && s.length > 0 && !/[\r\n]/.test
 let writeChain = Promise.resolve();
 
 export function peerConfigPath() {
-  return process.env.CCAPP_PEER_CONFIG || path.join(CFG.home, "ccapp-peer-bridge.json");
+  return process.env.CCAPP_PEER_CONFIG || path.join(CFG.stateDir, "ccapp-peer-bridge.json");
 }
 
 function localEngineName() {
@@ -82,7 +82,10 @@ function normalizeConfig(raw) {
   if (!Number.isInteger(epoch) || epoch < 1) return null;
   const authDomainId = raw.authDomainId === undefined ? "legacy_v1" : String(raw.authDomainId || "");
   if (!AUTH_DOMAIN_RE.test(authDomainId)) return null;
-  const selfProfile = resolveLocalPeerProfile(raw.self?.engine || localEngineName(), raw.self?.port || CFG.port);
+  const expectedEngine = localEngineName();
+  const rawEngine = typeof raw.self?.engine === "string" ? raw.self.engine.trim().toLowerCase() : "";
+  if (rawEngine && rawEngine !== expectedEngine) return null;
+  const selfProfile = resolveLocalPeerProfile(rawEngine || expectedEngine, raw.self?.port || CFG.port);
   const inboundSecret = typeof raw.inbound?.secret === "string" ? raw.inbound.secret : "";
   if (inboundSecret && !SECRET_RE.test(inboundSecret)) return null;
   const peers = {};

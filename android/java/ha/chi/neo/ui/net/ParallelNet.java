@@ -1,5 +1,7 @@
 package ha.chi.neo.ui.net;
 
+import ha.chi.neo.NativeHostBridge;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -208,12 +210,13 @@ public final class ParallelNet {
 
     private static <R> Future<R> submitSafe(ExecutorService exec, Supplier<R> task, Supplier<R> fallback) {
         final ActiveExecNode callerChain = ACTIVE_EXECS.get();
+        final String callerEngine = NativeHostBridge.currentEngineScope();
         try {
             return exec.submit(() -> {
                 ActiveExecNode prev = ACTIVE_EXECS.get();
                 ACTIVE_EXECS.set(new ActiveExecNode(exec, callerChain));
                 try {
-                    return safeCall(task, fallback);
+                    return NativeHostBridge.callInEngineScopeExact(callerEngine, () -> safeCall(task, fallback));
                 } finally {
                     if (prev == null) ACTIVE_EXECS.remove();
                     else ACTIVE_EXECS.set(prev);

@@ -135,6 +135,29 @@ export const isStrongUserConf = (rel) =>
   || rel.startsWith(".codnexture/")
   || isJsonPart(rel);
 
+export function isCodexUserConfRel(rel) {
+  return rel === ".codex" || rel.startsWith(".codex/")
+    || rel === ".agents" || rel.startsWith(".agents/")
+    || rel === ".codnexture" || rel.startsWith(".codnexture/");
+}
+
+export function isUserConfRelForEngine(rel, engine) {
+  const isCodexRel = isCodexUserConfRel(rel);
+  return String(engine || "").trim().toLowerCase() === "codex" ? isCodexRel : !isCodexRel;
+}
+
+export function resolveUserConfScope(engine) {
+  const isCodex = String(engine || "").trim().toLowerCase() === "codex";
+  const match = (rel) => isUserConfRelForEngine(rel, isCodex ? "codex" : "agy");
+  const files = UC_FILES.filter(match);
+  const trees = UC_TREES.filter(match);
+  const parents = UC_PARENTS.filter((p) => {
+    if (p === "") return !isCodex; // 根目录的 .claude.json 归 AGY；Codex 仅需盯 .codex / .agents / .codnexture
+    return match(p);
+  });
+  return { files, trees, parents, sealed: UC_SEALED.filter(match) };
+}
+
 export function revertNoteSubject(rels) {
   const list = (rels || []).filter((r) => typeof r === "string" && !r.startsWith("…"));
   const isCodexRel = (r) => r.startsWith(".codex/") || r.startsWith(".codnexture/") || r.startsWith(".agents/");

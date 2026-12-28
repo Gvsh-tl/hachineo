@@ -3,6 +3,7 @@ package ha.chi.neo.ui.composer;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.ComposerCodec;
 import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.model.ComposerTextUtil;
@@ -24,6 +25,7 @@ import java.util.concurrent.Executors;
  */
 public final class DraftStore {
     private static final String PREF = "native_composer_drafts_v1";
+    private static final String PREF_CODEX = "native_composer_drafts_codex_v1";
     private static final String KEY_MAP = "drafts_json";
     private static final int MAX_SESSIONS = 30;
     private static final int MAX_PENDING_LOST = 8;
@@ -47,7 +49,13 @@ public final class DraftStore {
     private final Map<String, ComposerModels.DraftSlot> cache;
 
     public DraftStore(Context ctx) {
-        this(ctx.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE));
+        this(ctx.getApplicationContext().getSharedPreferences(
+            prefNameForEngine(NativeHostBridge.isDualEngine(), NativeHostBridge.isCodex()),
+            Context.MODE_PRIVATE));
+    }
+
+    public static String prefNameForEngine(boolean dualEngine, boolean codex) {
+        return (dualEngine && codex) ? PREF_CODEX : PREF;
     }
 
     private DraftStore(SharedPreferences sp) {

@@ -2,7 +2,6 @@ package ha.chi.neo.ui.files;
 
 import android.content.Context;
 import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 
 import ha.chi.neo.NativeHostBridge;
@@ -58,13 +57,14 @@ public final class WorkspaceFilesController {
 
     private record Result<T>(T value, String error) {}
     private final Context context;
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
     private final Source source;
     private final Runnable onClose;
     private Predicate<String> tool = path -> false;
     private HostActions hostActions = new HostActions() {};
-    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Handler main = NativeHostBridge.scopedMainHandler(engine);
     private final ThreadPoolExecutor io = new ThreadPoolExecutor(2, 2, 15, TimeUnit.SECONDS,
-        new LinkedBlockingDeque<>(), r -> new Thread(r, "hachineo-files"));
+        new LinkedBlockingDeque<>(), NativeHostBridge.scopedThreadFactory(engine, "hachineo-files", true));
     private final WorkspaceFileTree tree = new WorkspaceFileTree();
     private final Set<String> pickedPaths = new LinkedHashSet<>();
     private WorkspaceFilesPane pane;
@@ -133,7 +133,7 @@ public final class WorkspaceFilesController {
                 @Override public void onHostResumeCheck() { checkStoragePermissionResume(); }
             }, this::activateRow, this::onLongPressRow);
             pane.setInsets(left, top, right, bottom);
-            NativeHostBridge.addBridgeReadyListener(bridgeReadyListener);
+            NativeHostBridge.addBridgeReadyListener(engine, bridgeReadyListener);
         }
         return pane;
     }
@@ -443,7 +443,7 @@ public final class WorkspaceFilesController {
 
     public void destroy() {
         destroyed = true;
-        NativeHostBridge.removeBridgeReadyListener(bridgeReadyListener);
+        NativeHostBridge.removeBridgeReadyListener(engine, bridgeReadyListener);
         dialogs.destroy(); cancelFolderRequests(); showTree();
         io.shutdownNow(); main.removeCallbacksAndMessages(null);
     }

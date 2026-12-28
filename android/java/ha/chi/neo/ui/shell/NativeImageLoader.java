@@ -49,17 +49,14 @@ public final class NativeImageLoader implements ImageFetcher {
     private final Set<String> allowedExternalUrls = Collections.synchronizedSet(new HashSet<>());
 
     private final Context appCtx;
-    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
+    private final Handler ui = NativeHostBridge.scopedMainHandler(engine);
     private final ExecutorService pool = new ThreadPoolExecutor(
         2, 2, 0L, TimeUnit.MILLISECONDS,
         new LinkedBlockingDeque<Runnable>() {
             @Override public boolean offer(Runnable r) { return offerFirst(r); }
         },
-        r -> {
-            Thread t = new Thread(r, "native-img-decode");
-            t.setDaemon(true);
-            return t;
-        }
+        NativeHostBridge.scopedThreadFactory(engine, "native-img-decode", true)
     );
     private final Object inFlightLock = new Object();
     private final Map<String, List<Callback>> inFlight = new HashMap<>();

@@ -68,7 +68,10 @@ final class MainBridgeShareHelper {
             String name = NativeHostBridge.readContentDisplayName(act, uri);
             return NativeActionClient.uploadUriStream(act, uri, name);
         };
-        NativeHostBridge.addBridgeReadyListener(readyListener);
+        NativeHostBridge.addBridgeReadyListener(DualEngineState.ENGINE_AGY, readyListener);
+        if (DualEngineState.isDualEnabled()) {
+            NativeHostBridge.addBridgeReadyListener(DualEngineState.ENGINE_CODEX, readyListener);
+        }
     }
 
     MainBridgeShareHelper(
@@ -132,8 +135,9 @@ final class MainBridgeShareHelper {
         if (Notify.ACTION_OPEN.equals(a)) {
             i.setAction(null);
             String sid = i.getStringExtra("session");
+            String eng = i.getStringExtra("engine");
             if (sid != null && sid.matches("[0-9A-Za-z-]{8,64}")) {
-                deliverOpenSession(sid);
+                deliverOpenSession(sid, eng);
             }
         }
     }
@@ -204,8 +208,9 @@ final class MainBridgeShareHelper {
     private Thread uploadAndAttachShares(String ownerToken, List<Uri> uris) {
         if (uris == null || uris.isEmpty()) return null;
         final String safeOwner = ownerToken == null ? "" : ownerToken;
+        final String targetEngine = DualEngineState.activeEngine();
         shareSink.adjustUploading(safeOwner, 1);
-        Thread worker = new Thread(() -> {
+        Thread worker = new Thread(() -> EngineScope.run(targetEngine, () -> {
             List<NativeHostBridge.UploadedGatewayFile> uploaded = new ArrayList<>();
             try {
                 for (Uri u : uris) {
@@ -226,14 +231,16 @@ final class MainBridgeShareHelper {
             } finally {
                 uiPoster.accept(() -> {
                     if (!destroyed && hostAlive.getAsBoolean()) {
-                        shareSink.adjustUploading(safeOwner, -1);
-                        if (!uploaded.isEmpty()) {
-                            shareSink.attachItems(safeOwner, uploaded);
-                        }
+                        EngineScope.run(targetEngine, () -> {
+                            shareSink.adjustUploading(safeOwner, -1);
+                            if (!uploaded.isEmpty()) {
+                                shareSink.attachItems(safeOwner, uploaded);
+                            }
+                        });
                     }
                 });
             }
-        }, "bridge-share-in");
+        }), "bridge-share-in");
         worker.setDaemon(true);
         worker.start();
         return worker;
@@ -260,8 +267,12 @@ final class MainBridgeShareHelper {
         };
     }
 
-    private void deliverOpenSession(String sid) {
-        NativeHostBridge.BridgeShellReceiver receiver = NativeHostBridge.bridgeShellReceiver();
+    private void deliverOpenSession(String sid, String engine) {
+        if (engine != null && !engine.isEmpty() && act != null) {
+            act.focusEngineForNotification(engine);
+        }
+        String target = (engine != null && !engine.isEmpty()) ? engine : DualEngineState.activeEngine();
+        NativeHostBridge.BridgeShellReceiver receiver = NativeHostBridge.bridgeShellReceiver(target);
         if (receiver != null) receiver.openSessionFromNotification(sid);
     }
 }

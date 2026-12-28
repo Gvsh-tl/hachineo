@@ -362,4 +362,38 @@ public final class ShellLayoutHelper {
             default -> theme.fgSub;
         };
     }
+
+    static NativeKeyboardHelper.ImeAnimationDelegate createImeDelegate(
+        WorkspaceColumns columns,
+        NativeSurfaceCoordinator surfaces,
+        NativeChatView chatView,
+        ha.chi.neo.ui.composer.ComposerView composerView,
+        ha.chi.neo.ui.drawer.SessionDrawerView drawerView
+    ) {
+        return new NativeKeyboardHelper.ImeAnimationDelegate() {
+            private int protectedBelowChat;
+
+            @Override public int computeListLiftPx(int startLift, int endLift) {
+                int below = columns.spaceBelowChat();
+                protectedBelowChat = Math.max(0, below - Math.min(startLift, endLift));
+                if (surfaces.isCenterPageOpen()) return 0;
+                if (below <= 0) return chatView.computeImeListLiftPx(startLift, endLift);
+                int eff = chatView.computeImeListLiftPx(Math.max(0, startLift - below), Math.max(0, endLift - below));
+                return NativeKeyboardHelper.scaleListLiftForProtectedSpace(startLift, endLift, below, eff);
+            }
+
+            @Override public void onImeTranslation(float composerTy, float listTy) {
+                if (composerTy == 0f && listTy == 0f) protectedBelowChat = 0;
+                if (composerTy < 0f && protectedBelowChat > 0) {
+                    float delta = Math.max(0f, -composerTy - protectedBelowChat);
+                    listTy *= delta / -composerTy;
+                    composerTy = -delta;
+                }
+                drawerView.setImeFooterTranslationY(composerTy);
+                if ((composerTy != 0f || listTy != 0f) && surfaces.isCenterPageOpen()) return;
+                if (composerView.getTranslationY() != composerTy) composerView.setTranslationY(composerTy);
+                chatView.setImeTranslationY(composerTy, listTy);
+            }
+        };
+    }
 }

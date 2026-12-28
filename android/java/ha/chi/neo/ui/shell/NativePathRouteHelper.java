@@ -58,6 +58,10 @@ public final class NativePathRouteHelper {
         return h != null ? h : (mainHandler = new Handler(Looper.getMainLooper()));
     }
 
+    private static void execScoped(Runnable task) {
+        IO.execute(NativeHostBridge.wrapCurrentEngineScope(task));
+    }
+
     private NativePathRouteHelper() {}
 
     static final ChatLightboxDialog.ShareDelegate LIGHTBOX_SHARE = new ChatLightboxDialog.ShareDelegate() {
@@ -112,7 +116,7 @@ public final class NativePathRouteHelper {
     }
 
     private static void openDirFallback(Activity act, NativeTheme theme, String path, NativeImageLoader imageLoader) {
-        IO.execute(() -> {
+        execScoped(() -> {
             try {
                 WorkspaceFiles.Directory dir = new WorkspaceFileClient(act).list(path);
                 main().post(() -> {
@@ -138,7 +142,7 @@ public final class NativePathRouteHelper {
 
     private static void openStagedView(Activity act, String subDir, String path, String finalMime) {
         if (act == null || path == null || path.isEmpty()) return;
-        IO.execute(() -> {
+        execScoped(() -> {
             try {
                 Uri uri = NativeHostBridge.shareUriFor(act, stageShareFile(act, subDir, path));
                 main().post(() -> {
@@ -159,7 +163,7 @@ public final class NativePathRouteHelper {
     static void shareFile(Activity act, String path, String mime) {
         if (act == null || path == null || path.isEmpty()) return;
         final String mimeHint = (mime == null || mime.isEmpty()) ? "" : mime;
-        IO.execute(() -> {
+        execScoped(() -> {
             try {
                 File staged = null;
                 if (!NativeHostBridge.bridgeOnly()) {
@@ -215,7 +219,7 @@ public final class NativePathRouteHelper {
         if (act == null || sourcePath == null || sourcePath.isEmpty()) return;
         if (res != Activity.RESULT_OK || data == null || data.getData() == null) return;
         Uri dest = data.getData();
-        IO.execute(() -> {
+        execScoped(() -> {
             boolean startedEmpty = NativeSaveAsHelper.querySize(act.getContentResolver(), dest) == 0L;
             try {
                 copyPathToStream(act, sourcePath, () -> act.getContentResolver().openOutputStream(dest, "w"));
@@ -229,7 +233,7 @@ public final class NativePathRouteHelper {
 
     static void openNativeTextPreview(Activity act, NativeTheme theme, String path, int line, Runnable onOpenEditor) {
         if (act == null || path == null || path.isEmpty()) return;
-        IO.execute(() -> {
+        execScoped(() -> {
             try {
                 WorkspaceFiles.Document doc = new WorkspaceFileClient(act).file(path);
                 main().post(() -> {
@@ -308,7 +312,7 @@ public final class NativePathRouteHelper {
     }
 
     private static void runArchiveOp(Activity act, ArchiveOp op, String okMsg, String verbKey, Runnable onDone) {
-        IO.execute(() -> {
+        execScoped(() -> {
             try {
                 op.run();
                 main().post(() -> {

@@ -62,7 +62,7 @@ public final class WorkspaceColumns extends FrameLayout {
     private String foldPref = "1";
     private boolean foldsDirty = true, rtl, drawerOpen = true, destroyed, preferFiles;
     private Boolean showFiles;
-    private boolean dragActive, draggingEnd;
+    private boolean dragActive, draggingEnd, splitPaneMode;
 
     WorkspaceColumns(Activity act, NativeTheme theme, View drawer, View chat, View files,
                      View drawerOverlay, PlacementListener placementChanged) {
@@ -113,9 +113,15 @@ public final class WorkspaceColumns extends FrameLayout {
         });
     }
 
+    void setSplitPaneMode(boolean splitPane) {
+        if (splitPaneMode != splitPane) { splitPaneMode = splitPane; if (theme != null) applyTheme(theme); }
+    }
+
     void applyTheme(NativeTheme next) {
         theme = next;
-        limits = new WorkspaceGeometry.Limits(theme.dp(840), theme.dp(1000),
+        int dockAt = splitPaneMode ? Integer.MAX_VALUE / 4 : theme.dp(840);
+        int tripleAt = splitPaneMode ? Integer.MAX_VALUE / 4 : theme.dp(1000);
+        limits = new WorkspaceGeometry.Limits(dockAt, tripleAt,
             theme.borderPx(Math.max(1, theme.tokens.rules.dockedDrawerDividerDp())),
             theme.dp(ThemePrefs.MIN_DRAWER_W_DP), theme.dp(ThemePrefs.MAX_DRAWER_W_DP),
             theme.dp(340), theme.dp(FILES_MIN_DP), theme.dp(FILES_MAX_DP));
@@ -295,11 +301,7 @@ public final class WorkspaceColumns extends FrameLayout {
             lead, theme.dp(dragActive && draggingEnd ? dragDp : filesDp), dragActive ? draggingEnd : preferFiles);
     }
 
-    private void cancelDrag() {
-        leftSplitter.finish(false);
-        rightSplitter.finish(false);
-        dragActive = false;
-    }
+    private void cancelDrag() { leftSplitter.finish(false); rightSplitter.finish(false); dragActive = false; }
 
     public static boolean isFoldLayoutEnabled(String foldPref) { return !"0".equals(foldPref); }
     public static <T> List<T> effectiveFolds(List<T> rawFolds, String foldPref) {
@@ -313,7 +315,7 @@ public final class WorkspaceColumns extends FrameLayout {
 
     private void updateFolds(int w, int h, boolean nextRtl) {
         // The parent uses bottom padding for IME, but fold bounds are in the full window.
-        List<Rect> activeFolds = effectiveFolds(folds, foldPref);
+        List<Rect> activeFolds = splitPaneMode ? List.of() : effectiveFolds(folds, foldPref);
         int lift = getParent() instanceof View parent ? parent.getPaddingBottom() : 0;
         if (activeFolds.isEmpty()) { origin[0] = 0; origin[1] = 0; }
         else if (getParent() instanceof View parent) {
@@ -426,22 +428,11 @@ public final class WorkspaceColumns extends FrameLayout {
         child.layout(x, readingHeight.start(), x + width, readingHeight.end());
     }
 
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        if (!destroyed) fold.start();
-    }
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (!destroyed) fold.start(); }
 
     @Override protected void onDetachedFromWindow() {
-        fold.stop();
-        folds = List.of();
-        foldsDirty = true;
-        cancelDrag();
-        super.onDetachedFromWindow();
+        fold.stop(); folds = List.of(); foldsDirty = true; cancelDrag(); super.onDetachedFromWindow();
     }
 
-    void destroy() {
-        destroyed = true;
-        cancelDrag();
-        fold.stop();
-    }
+    void destroy() { destroyed = true; cancelDrag(); fold.stop(); }
 }

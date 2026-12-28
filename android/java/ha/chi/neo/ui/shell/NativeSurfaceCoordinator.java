@@ -57,6 +57,7 @@ public final class NativeSurfaceCoordinator {
     }
 
     private final Activity act;
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
     private final FrameLayout settingsSlot;
     private final SessionDrawerView drawerView;
     private final NativeChatView chatView;
@@ -65,7 +66,7 @@ public final class NativeSurfaceCoordinator {
     private final NativeWorkspaceController controller;
     private final NativeUiSyncHelper uiSync;
     private final ShellHooks shellHooks;
-    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Handler ui = NativeHostBridge.scopedMainHandler(engine);
     private final NativeCenterPageHost centerPages;
     private final NativeSettingsOverlay settingsOverlay;
 

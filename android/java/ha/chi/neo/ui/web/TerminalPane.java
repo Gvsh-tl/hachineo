@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 
+import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.MiniJson;
 import ha.chi.neo.ui.model.TerminalCanvasLifecycle;
 import ha.chi.neo.ui.net.TerminalGatewayClient;
@@ -31,11 +32,12 @@ public final class TerminalPane extends FrameLayout implements TerminalCanvas.Li
     private static final long LOAD_TIMEOUT = 12000;
 
     @FunctionalInterface private interface Work { void run() throws IOException; }
-    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final String engine = NativeHostBridge.normalizeEngine(NativeHostBridge.appEngine());
+    private final Handler ui = NativeHostBridge.scopedMainHandler(engine);
     private final TerminalGatewayClient gateway;
     private final TerminalPaneChrome chrome;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
-        new ArrayBlockingQueue<>(12), r -> new Thread(r, "native-terminal-requests"));
+        new ArrayBlockingQueue<>(12), NativeHostBridge.scopedThreadFactory(engine, "native-terminal-requests", true));
     private final Map<String, Session> sessions = new LinkedHashMap<>();
     private final TerminalCanvasLifecycle lifecycle = new TerminalCanvasLifecycle();
     private final Runnable onVisibilityChanged;
