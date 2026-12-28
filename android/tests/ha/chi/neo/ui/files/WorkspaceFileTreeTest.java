@@ -392,7 +392,8 @@ public final class WorkspaceFileTreeTest {
 
         // 5. beta05 审计收口 [P0-2 / P1-5 / P2-2 / P1-7]：双目标权限统一、重启旧网关防护、回退加载态不闪空目录、主题回切重绘与 32 MiB 本地图片上限
         String mainSrc = Files.readString(Path.of("android/java/ha/chi/neo/MainActivity.java"));
-        String bridgeSrc = Files.readString(Path.of("android/java/ha/chi/neo/NativeHostBridge.java"));
+        String bridgeSrc = Files.readString(Path.of("android/java/ha/chi/neo/NativeHostBridge.java"))
+            + "\n" + Files.readString(Path.of("android/java/ha/chi/neo/NativeBridgeGatewayState.java"));
         check(mainSrc.contains("WorkspaceFiles.hasFullExternalStorageAccess(")
             && mainSrc.contains("code == 3") && mainSrc.contains("NativeHostBridge.markGatewayRestarting()")
             && mainSrc.contains("clearDevkitRepairGuard()"),

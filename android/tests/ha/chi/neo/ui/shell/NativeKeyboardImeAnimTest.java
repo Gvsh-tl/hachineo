@@ -889,7 +889,9 @@ public final class NativeKeyboardImeAnimTest {
                 "ChatPaginationController.scrollToBottomImmediate guards isInLayout requestLayout");
 
             String shell = Files.readString(
-                Path.of(root, "android/java/ha/chi/neo/ui/shell/NativeWorkspaceShell.java"), StandardCharsets.UTF_8);
+                Path.of(root, "android/java/ha/chi/neo/ui/shell/NativeWorkspaceShell.java"), StandardCharsets.UTF_8)
+                + "\n" + Files.readString(
+                Path.of(root, "android/java/ha/chi/neo/ui/shell/ShellLayoutHelper.java"), StandardCharsets.UTF_8);
             check(shell.contains("drawerView.setImeFooterTranslationY(composerTy)"),
                 "NativeWorkspaceShell translates docked drawer account footer with IME animation");
 
